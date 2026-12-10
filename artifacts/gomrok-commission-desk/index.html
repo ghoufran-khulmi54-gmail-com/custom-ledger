@@ -1,0 +1,1758 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#0f172a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="کمیسیون گمرک">
+  <title>میز کمیسیون گمرکی موترها | Gomrok Truck Commission Desk</title>
+
+  <!-- Google Fonts Vazirmatn & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="preload" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Vazirmatn:wght@400;500;600;700;800&display=swap" as="style" onload="this.onload=null;this.rel='stylesheet'">
+  <noscript><link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Vazirmatn:wght@400;500;600;700;800&display=swap" rel="stylesheet"></noscript>
+
+  <link rel="stylesheet" href="./app.css">
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/svg+xml" href="./icon.svg">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png">
+
+</head>
+<body>
+  <div class="bg-mesh"></div>
+
+  <div class="app-container">
+    <!-- Header -->
+    <header class="app-header">
+      <div class="brand-section">
+        <img src="./icon.svg" alt="لوگوی سیستم" class="brand-logo">
+        <div>
+          <h1 class="brand-title">میز کمیسیون گمرکی موترها</h1>
+          <p class="brand-subtitle">سیستم مدیریت مراحل، کمیسیون، مصارف و حواله موترهای گمرک</p>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <div data-shamsi-calendar class="shamsi-mount"></div>
+        <!-- Sync Indicator -->
+        <div id="syncBadge" class="sync-badge offline">
+          <span class="dot"></span>
+          <span id="syncText">حافظه محلی (آفلاین)</span>
+        </div>
+
+        <!-- Action Buttons -->
+        <button id="btnNewRecord" class="btn btn-primary">
+          <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
+          </svg>
+          ثبت موتر جدید
+        </button>
+
+        <button id="btnImportXlsx" class="btn btn-secondary" data-permission="import">
+          <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+          </svg>
+          ورود فایل اکسل
+        </button>
+        <input type="file" id="xlsxFileInput" accept=".xlsx, .xls" style="display: none;">
+
+        <button id="btnExportXlsx" class="btn btn-secondary">
+          <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+          </svg>
+          خروجی اکسل
+        </button>
+
+        <button id="btnPrintReport" type="button" class="btn btn-secondary" title="چاپ یا ذخیره صفحه فعلی به شکل PDF">
+          <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4H7v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4" />
+          </svg>
+          چاپ / ذخیره PDF
+        </button>
+
+        <button id="btnOpenSettings" class="btn btn-secondary btn-icon" title="تنظیمات و همگام‌سازی" aria-label="تنظیمات و همگام‌سازی" aria-haspopup="dialog" aria-controls="settingsModal" aria-expanded="false">
+          <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <nav class="workspace-navigation" aria-label="بخش‌های برنامه">
+      <a class="btn btn-secondary btn-sm" href="./index.html">داشبورد موترها</a>
+      <a class="btn btn-secondary btn-sm" href="./remittances.html">حواله‌ها</a>
+      <a class="btn btn-secondary btn-sm" href="./index.html?view=ghofran">حساب غفران</a>
+      <a class="btn btn-secondary btn-sm" href="./partners.html">شرکا و تسویه سهم</a>
+      <a class="btn btn-secondary btn-sm" href="./index.html?view=training">آموزش حسابداری</a>
+      <a class="btn btn-secondary btn-sm" href="./saraf.html">دفتر جان محمد صراف</a>
+      <a class="btn btn-secondary btn-sm" href="./index.html?view=customers">حساب مشتریان</a>
+      <a class="btn btn-secondary btn-sm" href="./index.html?view=daily">دفتر روزانه</a>
+      <a class="btn btn-secondary btn-sm" href="./index.html?view=border">مصارف سرحدی</a>
+      <a class="btn btn-secondary btn-sm" href="./index.html?view=settlements">تسویهٔ موترها</a>
+      <a class="btn btn-secondary btn-sm" href="./index.html?view=tracking">پیگیری ترخیص</a>
+      <a class="btn btn-secondary btn-sm" href="./index.html?view=history">تاریخچه تغییرات</a>
+      <a class="btn btn-secondary btn-sm" href="./index.html?view=guide">راهنمای استفاده</a>
+    </nav>
+
+    <nav class="mobile-navigation" aria-label="ناوبری موبایل">
+      <a href="./index.html" data-mobile-tab="dashboard">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3.5 12 12 4.5l8.5 7.5M5.5 10.5v9h5v-5h3v5h5v-9"/></svg>
+        <span>داشبورد</span>
+      </a>
+      <a href="./index.html#searchInput" data-mobile-tab="vehicles">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 14.5 4.8 9a2 2 0 0 1 1.9-1.4h10.6A2 2 0 0 1 19.2 9l1.8 5.5v4h-2v-2H5v2H3v-4Z"/><path stroke-linecap="round" d="M4 14h16M7 10h10"/><circle cx="7.5" cy="16" r="1"/><circle cx="16.5" cy="16" r="1"/></svg>
+        <span>موترها</span>
+      </a>
+      <a href="./index.html?view=tracking" data-mobile-tab="tracking">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3.5 12h4l2.2-6 4.1 12 2.2-6h4.5"/><circle cx="12" cy="12" r="9"/></svg>
+        <span>پیگیری</span>
+      </a>
+      <a href="./index.html?view=daily" data-mobile-tab="finance">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2"/><path stroke-linecap="round" stroke-linejoin="round" d="M3 10h18m-5 4h2"/></svg>
+        <span>مالی</span>
+      </a>
+      <a href="./index.html?view=daily#remittanceCashPeriodReports" data-mobile-tab="reports">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 3.5h8l4 4V21H6zM14 3.5V8h4M9 12h6M9 15.5h6M9 19h3"/></svg>
+        <span>گزارش‌ها</span>
+      </a>
+      <button type="button" id="btnOpenSettingsMobile" data-mobile-tab="settings" aria-label="بازکردن تنظیمات و همگام‌سازی" aria-haspopup="dialog" aria-controls="settingsModal" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3.5 14 4l.8 2a6.5 6.5 0 0 1 1.5.9l2-.3 1.5 2.6-1.2 1.6a7 7 0 0 1 0 1.8l1.2 1.6-1.5 2.6-2-.3a6.5 6.5 0 0 1-1.5.9l-.8 2-3 .5-.8-2a6.5 6.5 0 0 1-1.5-.9l-2 .3-1.5-2.6 1.2-1.6a7 7 0 0 1 0-1.8L5.7 9.2l1.5-2.6 2 .3a6.5 6.5 0 0 1 1.5-.9l.8-2Z"/><circle cx="12" cy="12" r="2.5"/></svg>
+        <span>تنظیمات</span>
+      </button>
+    </nav>
+
+    <main id="dashboardView" data-app-view="dashboard">
+    <section class="dashboard-intro" aria-labelledby="dashboardHeading">
+      <span class="dashboard-eyebrow">میز کار روزانه</span>
+      <h2 id="dashboardHeading">نمای کلی عملیات گمرکی</h2>
+      <p>وضعیت موترها، حواله‌ها، مصارف و مفاد شرکت را در یک نگاه بررسی کنید.</p>
+    </section>
+    <section class="dashboard-quick-actions main-workspace" aria-label="کارهای فوری">
+      <button type="button" class="dashboard-quick-action dashboard-quick-action-primary" data-dashboard-action="new-vehicle">
+        <span class="dashboard-quick-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span>
+        <span><strong>ثبت موتر جدید</strong><small>پروندهٔ تازه بسازید</small></span>
+      </button>
+      <a class="dashboard-quick-action" href="./remittances.html">
+        <span class="dashboard-quick-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/></svg></span>
+        <span><strong>مدیریت حواله</strong><small>دریافت و کسر صراف</small></span>
+      </a>
+      <a class="dashboard-quick-action" href="./index.html?view=border">
+        <span class="dashboard-quick-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19 9 5l6 14 5-14"/></svg></span>
+        <span><strong>مصارف سرحدی</strong><small>ثبت خرج‌های سرحد</small></span>
+      </a>
+      <a class="dashboard-quick-action" href="./index.html?view=tracking">
+        <span class="dashboard-quick-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h4l2.2-5 4.6 10 2.2-5h4"/></svg></span>
+        <span><strong>پیگیری ترخیص</strong><small>وضعیت و اقدام بعدی</small></span>
+      </a>
+    </section>
+    <!-- KPI Summary Cards -->
+    <div class="kpi-grid">
+      <div class="kpi-card" style="--card-accent: hsl(var(--primary));">
+        <svg class="dashboard-kpi-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h11v11H3zM14 11h4l3 3v4h-7z"/><circle cx="7.5" cy="18" r="2"/><circle cx="17.5" cy="18" r="2"/><path d="M5 7V5h8v2"/></svg>
+        <div class="kpi-label">مجموع موترها</div>
+        <div class="kpi-value"><a class="dashboard-metric-link" href="#searchInput" aria-label="رفتن به فهرست موترها"><span id="kpiTotalTrucks">0</span></a> <span class="kpi-unit">دستگاه</span></div>
+        <div class="kpi-meta"><span id="kpiStageActive">0</span> در جریان امور گمرکی</div>
+      </div>
+
+      <div class="kpi-card" style="--card-accent: hsl(var(--chart-1));">
+        <svg class="dashboard-kpi-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16v12H4zM7 7V5h10v2M8 12h8M8 15h5"/><path d="M4 10h3"/></svg>
+        <div class="kpi-label">مجموع حواله موترها</div>
+        <div class="kpi-value"><a class="dashboard-metric-link" href="#remittanceSummaryTitle" aria-label="رفتن به خلاصه حواله‌ها"><span id="kpiTotalRemittance">0</span></a> <span class="kpi-unit">افغانی · AFN</span></div>
+        <div class="kpi-meta">کمیسیون، پول جواز و بقایای درایور</div>
+      </div>
+
+      <div class="kpi-card" style="--card-accent: hsl(var(--destructive));">
+        <svg class="dashboard-kpi-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4zM8 9h8M8 13h5M8 16h3"/><path d="m16 14 2 2 3-4"/></svg>
+        <div class="kpi-label">مصارف موتر و دفتر پیوندشده</div>
+        <div class="kpi-value"><a class="dashboard-metric-link" href="#dashboardFinanceTitle" aria-label="دیدن تفکیک مصارف موتر و دفتر روزانه"><span id="kpiTotalExpenses">0</span></a> <span class="kpi-unit">افغانی · AFN</span></div>
+        <div class="kpi-meta">مصارف مستقیم موتر و مصارف روزانهٔ پیوندشده</div>
+      </div>
+
+      <div class="kpi-card" style="--card-accent: hsl(var(--chart-2));">
+        <svg class="dashboard-kpi-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5M4 19h17"/><path d="m7 15 4-4 3 2 6-7"/><path d="M16 6h4v4"/></svg>
+        <div class="kpi-label">مفاد خالص موترها</div>
+        <div class="kpi-value"><a class="dashboard-metric-link" href="#partnerReportTitle" aria-label="رفتن به گزارش مفاد و سهم شرکا"><span id="kpiTotalProfit">0</span></a> <span class="kpi-unit">افغانی · AFN</span></div>
+        <div class="kpi-meta" id="partnerShareSummary">درصد سهم شرکا را در تنظیمات وارد کنید</div>
+      </div>
+    </div>
+
+    <section class="dashboard-attention main-workspace" aria-label="وضعیت همگام‌سازی و ثبت‌های منتظر">
+      <div class="dashboard-attention-item">
+        <span class="dashboard-attention-mark" aria-hidden="true"></span>
+        <div><span class="dashboard-attention-label">وضعیت اتصال</span><strong id="dashboardConnectionStatus">حافظه محلی</strong></div>
+      </div>
+      <div class="dashboard-attention-item">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.5 9a7 7 0 0 1 11.8-2L20 12M4 12l2.7 5a7 7 0 0 0 11.8-2"/></svg>
+        <div><span class="dashboard-attention-label">در انتظار همگام‌سازی</span><strong id="dashboardPendingCount">0</strong></div>
+      </div>
+      <div class="dashboard-attention-item">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2.8 19h18.4L12 3z"/><path d="M12 9v4m0 3h.01"/></svg>
+        <div><span class="dashboard-attention-label">تعارض‌های همگام‌سازی</span><strong id="dashboardConflictCount">0</strong></div>
+      </div>
+    </section>
+
+    <section class="dashboard-finance main-workspace" aria-labelledby="dashboardFinanceTitle">
+      <div class="table-toolbar dashboard-finance-heading">
+        <div>
+          <h2 id="dashboardFinanceTitle" class="section-heading">تفکیک مالی و ارز</h2>
+          <p class="section-subtitle">افغانی و دالر جدا نمایش داده می‌شوند؛ این بخش‌ها را با هم جمع نکنید.</p>
+        </div>
+      </div>
+      <div class="dashboard-finance-grid">
+        <article class="dashboard-finance-card" data-finance-kind="vehicle-expenses">
+          <div class="dashboard-finance-card-heading">
+            <span class="dashboard-finance-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15v-3l2-5h12l2 5v3M4 15h16M6 15v3m12-3v3M7 12h.01M17 12h.01"/></svg></span>
+            <h3>مصارف مستقیم موترها</h3>
+          </div>
+          <strong class="dashboard-finance-total"><a class="dashboard-metric-link" href="#searchInput" aria-label="دیدن فهرست موترها و مصارف مستقیم"><span id="dashboardVehicleExpenseTotal">0</span></a><small>افغانی · AFN</small></strong>
+          <p>شامل مصرف سرحد، کارمند و تخلیهٔ ثبت‌شده در پروندهٔ موتر.</p>
+          <div class="dashboard-finance-detail"><span>از آن، مصرف سرحدی موترها</span><b><a class="dashboard-metric-link" href="#searchInput" aria-label="دیدن مصرف سرحدی ثبت‌شده در موترها"><span id="dashboardVehicleBorderExpense">0</span></a> AFN</b></div>
+        </article>
+        <article class="dashboard-finance-card" data-finance-kind="daily-expenses">
+          <div class="dashboard-finance-card-heading">
+            <span class="dashboard-finance-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 6h14M5 12h14M5 18h14"/></svg></span>
+            <h3>مصارف دفتر روزانه</h3>
+          </div>
+          <div class="dashboard-currency-lines">
+            <div><span>افغانی · AFN</span><strong><a class="dashboard-metric-link" href="./index.html?view=daily&amp;allDates=1&amp;currency=AFN&amp;transactionType=expense" aria-label="دفتر روزانه، مصارف افغانی"> <span id="dashboardDailyExpensesAFN">0</span></a></strong></div>
+            <div><span>دالر · USD</span><strong><a class="dashboard-metric-link" href="./index.html?view=daily&amp;allDates=1&amp;currency=USD&amp;transactionType=expense" aria-label="دفتر روزانه، مصارف دالری"><span id="dashboardDailyExpensesUSD">0</span></a></strong></div>
+          </div>
+          <p>فقط ثبت‌های مصرف؛ درآمد، قرض صراف و تسویهٔ شرکا جدا هستند.</p>
+        </article>
+        <article class="dashboard-finance-card" data-finance-kind="border-expenses">
+          <div class="dashboard-finance-card-heading">
+            <span class="dashboard-finance-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19 9 5l6 14 5-14"/></svg></span>
+            <h3>مصارف سرحدی دفتر روزانه</h3>
+          </div>
+          <div class="dashboard-currency-lines">
+            <div><span>افغانی · AFN</span><strong><a class="dashboard-metric-link" href="./index.html?view=border&amp;allDates=1&amp;currency=AFN&amp;category=border_consumption" aria-label="مصارف سرحدی افغانی"><span id="dashboardBorderExpensesAFN">0</span></a></strong></div>
+            <div><span>دالر · USD</span><strong><a class="dashboard-metric-link" href="./index.html?view=border&amp;allDates=1&amp;currency=USD&amp;category=border_consumption" aria-label="مصارف سرحدی دالری"><span id="dashboardBorderExpensesUSD">0</span></a></strong></div>
+          </div>
+          <p>این مبالغ در مجموع دفتر روزانه هم هستند؛ دوباره جمع‌شان نکنید.</p>
+        </article>
+        <article class="dashboard-finance-card" data-finance-kind="saraf-balance">
+          <div class="dashboard-finance-card-heading">
+            <span class="dashboard-finance-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 7h12l-3-3m3 3-3 3M16 17H4l3 3m-3-3 3-3"/></svg></span>
+            <h3>ماندهٔ دفتر صراف</h3>
+          </div>
+          <div class="dashboard-currency-lines">
+            <div><span>افغانی · AFN</span><strong><a class="dashboard-metric-link" href="./index.html?view=saraf&amp;currency=AFN" aria-label="دفتر صراف، ماندهٔ افغانی"><span id="dashboardSarafBalanceAFN">0</span></a></strong></div>
+            <div id="dashboardSarafUsdLine" hidden><span>دالر قدیمی · فقط محلی</span><strong><a class="dashboard-metric-link" href="./index.html?view=saraf&amp;currency=USD" aria-label="ثبت‌های دالری قدیمی دفتر صراف، فقط در این دستگاه"><span id="dashboardSarafBalanceUSD">0</span></a></strong></div>
+          </div>
+          <p>قرض و بازپرداخت صراف است؛ مصرف شرکت یا مفاد موتر نیست.</p>
+        </article>
+        <article class="dashboard-finance-card" data-finance-kind="cash-drawer">
+          <div class="dashboard-finance-card-heading">
+            <span class="dashboard-finance-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="14" rx="2"/><path d="M3 10h18m-5 5h2"/></svg></span>
+            <h3>ماندهٔ دخل تا ختم امروز</h3>
+          </div>
+          <div class="dashboard-currency-lines">
+            <div><span>افغانی · AFN</span><strong><a class="dashboard-metric-link" href="./index.html?view=daily" aria-label="جزئیات ماندهٔ دخل افغانی"><span id="dashboardCashDrawerAFN">0</span></a></strong></div>
+            <div><span>دالر · USD</span><strong><a class="dashboard-metric-link" href="./index.html?view=daily&amp;currency=USD" aria-label="جزئیات ماندهٔ دخل دالری"><span id="dashboardCashDrawerUSD">0</span></a></strong></div>
+          </div>
+          <p>از نخستین ثبت حساب می‌شود؛ پول پیش از شروع دفتر در مانده نیست. دریافت حواله و نقد پس از مصارف و تسویه؛ پرداخت مستقیم صراف خارج است.</p>
+          <div class="dashboard-finance-detail"><span id="dashboardCashDrawerDate">تا ختم امروز</span><a class="btn btn-secondary btn-sm" href="./index.html?view=daily">جزئیات دخل</a></div>
+        </article>
+      </div>
+    </section>
+
+    <section class="dashboard-clearance main-workspace" aria-labelledby="dashboardClearanceTitle">
+      <div class="table-toolbar">
+        <div>
+          <h2 id="dashboardClearanceTitle" class="section-heading">موترهای هنوز حواله‌نشده</h2>
+          <p class="section-subtitle">نمایی از موترهای ثبت‌شده که حواله برای‌شان ثبت نشده است.</p>
+        </div>
+        <a class="btn btn-secondary btn-sm" href="#searchInput">مشاهده جدول کامل</a>
+      </div>
+      <div class="dashboard-clearance-summary">
+        <strong id="dashboardClearanceCount">0</strong>
+        <span>موتر بدون حواله</span>
+      </div>
+      <div id="dashboardClearanceList" class="dashboard-clearance-list" aria-live="polite"></div>
+    </section>
+
+    <section class="main-workspace partner-report-workspace" aria-labelledby="partnerReportTitle">
+      <div class="table-toolbar">
+        <div>
+          <h2 id="partnerReportTitle" class="section-heading">مفاد شرکت و سهم شرکا</h2>
+          <p class="section-subtitle">همه مبالغ این گزارش افغانی است؛ سهم‌ها از مفاد خالص موترها محاسبه می‌شود: غفران 52٪، شریک دوم 42٪ و شریک سوم 6٪.</p>
+        </div>
+        <div class="partner-report-filters">
+          <label class="form-group partner-period-control" for="partnerReportPeriod">
+            <span class="form-label">بازه‌ی کارت‌ها</span>
+            <select id="partnerReportPeriod" class="form-select">
+              <option value="week">هفته جاری</option>
+              <option value="month" selected>ماه جاری</option>
+              <option value="custom">بازه دلخواه</option>
+            </select>
+          </label>
+          <div id="partnerReportCustomFields" class="partner-date-range" hidden>
+            <label class="form-group"><span class="form-label">از تاریخ</span><input id="partnerReportStart" class="form-input" type="date" data-shamsi-field="iso"></label>
+            <label class="form-group"><span class="form-label">تا تاریخ</span><input id="partnerReportEnd" class="form-input" type="date" data-shamsi-field="iso"></label>
+          </div>
+          <a class="btn btn-secondary btn-sm" href="./index.html?view=ghofran">حساب غفران</a>
+        </div>
+      </div>
+      <div class="partner-kpi-grid">
+        <article class="kpi-card" style="--card-accent: hsl(var(--chart-2));"><div class="kpi-label">مفاد خالص شرکت</div><div class="kpi-value"><a class="dashboard-metric-link" href="#remittanceSummaryTitle" aria-label="رفتن به تفکیک مفاد حواله‌ها"><span id="partnerKpiNetProfit">0</span></a></div><div class="kpi-meta" id="partnerKpiPeriodLabel">ماه جاری</div></article>
+        <article class="kpi-card" style="--card-accent: hsl(var(--primary));"><div class="kpi-label">سهم غفران (52٪)</div><div class="kpi-value"><a class="dashboard-metric-link" data-partner-ledger-link="ghofran" href="./index.html?view=partners#partnerTransactionTitle" aria-label="دیدن تسویه‌های سهم غفران"><span id="partnerKpiGhoufran">0</span></a></div><div class="kpi-meta">از مفاد خالص همین بازه</div></article>
+        <article class="kpi-card" style="--card-accent: hsl(var(--chart-5));"><div class="kpi-label">سهم شریک دوم (42٪)</div><div class="kpi-value"><a class="dashboard-metric-link" data-partner-ledger-link="partner2" href="./index.html?view=partners#partnerTransactionTitle" aria-label="دیدن تسویه‌های سهم شریک دوم"><span id="partnerKpiPartner2">0</span></a></div><div class="kpi-meta">از مفاد خالص همین بازه</div></article>
+        <article class="kpi-card" style="--card-accent: hsl(var(--chart-3));"><div class="kpi-label">سهم شریک سوم (6٪)</div><div class="kpi-value"><a class="dashboard-metric-link" data-partner-ledger-link="partner3" href="./index.html?view=partners#partnerTransactionTitle" aria-label="دیدن تسویه‌های سهم شریک سوم"><span id="partnerKpiPartner3">0</span></a></div><div class="kpi-meta">از مفاد خالص همین بازه</div></article>
+      </div>
+      <div class="table-container">
+        <table class="records-table" data-mobile-cards>
+          <thead><tr><th>گزارش</th><th>مفاد خالص · AFN</th><th>سهم غفران · AFN</th><th>سهم شریک دوم · AFN</th><th>سهم شریک سوم · AFN</th></tr></thead>
+          <tbody id="partnerReportsBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="main-workspace remittance-summary-card" aria-labelledby="remittanceSummaryTitle">
+      <div class="table-toolbar">
+        <div>
+          <h2 id="remittanceSummaryTitle" class="section-heading">خلاصه حواله‌ها</h2>
+          <p class="section-subtitle">ماندهٔ نقدی فقط از دریافت واقعی ثبت‌شده محاسبه می‌شود؛ حواله‌های قدیمی بدون رسید، «ثبت‌نشده» می‌مانند.</p>
+        </div>
+        <a class="btn btn-secondary btn-sm" href="./remittances.html">مشاهده همه حواله‌ها</a>
+      </div>
+      <div class="table-container">
+        <table class="records-table" data-mobile-cards>
+          <thead><tr>
+            <th>شماره حواله</th><th>تعداد موترها</th><th>مجموع حواله · AFN</th><th>کسر صراف · AFN</th><th>خالص حواله · AFN</th><th>دریافت ثبت‌شده · AFN</th><th>مصارف و پیش‌پرداخت نقدی از حواله · AFN</th><th>برداشت شخصی شریک · AFN</th><th>ماندهٔ قابل‌خرج · AFN</th><th>مجموع مصارف موتر · AFN</th><th>مصرف دفتر روزانه · AFN</th><th>مفاد خالص · AFN</th>
+          </tr></thead>
+          <tbody id="remittanceSummaryBody"></tbody>
+        </table>
+        <div id="remittanceSummaryEmpty" class="empty-state" hidden>
+          <h3 class="empty-state-title">حواله‌ای ثبت نشده است</h3>
+          <p class="empty-state-desc">از فرم ثبت موتر یا صفحه مدیریت حواله‌ها یک حواله ایجاد کنید.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Main Workspace Table Card -->
+    <div class="main-workspace">
+      <!-- Toolbar -->
+      <div class="table-toolbar">
+        <div class="search-box">
+          <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+          </svg>
+          <input type="search" id="searchInput" aria-label="جستجوی موتر" placeholder="جستجو بر اساس پلاک، کانتینر، مشتری یا شماره حواله...">
+        </div>
+
+        <div class="filter-group">
+          <select id="stageFilter" class="select-filter" aria-label="فیلتر مرحله">
+            <option value="all">همه مراحل گردش کار</option>
+            <option value="پیش‌ورودی">پیش‌ورودی</option>
+            <option value="سرحد">سرحد</option>
+            <option value="ورود به گمرک">ورود به گمرک</option>
+            <option value="ترخیص">ترخیص</option>
+            <option value="حواله شد">حواله شد</option>
+          </select>
+
+          <button id="btnSyncNow" data-sync-now class="btn btn-secondary btn-sm" title="همگام‌سازی دستی">
+            <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+            </svg>
+            همگام‌سازی با سرور
+          </button>
+        </div>
+      </div>
+
+      <!-- Table Container -->
+      <div class="table-container">
+        <table class="records-table" data-mobile-cards>
+          <thead>
+            <tr>
+              <th>شماره موتر (پلاک)</th>
+              <th>شماره کانتینر</th>
+              <th>اسم مشتری</th>
+              <th>مرحله کار</th>
+              <th>تاریخ پیش‌ورودی</th>
+              <th>شماره حواله</th>
+              <th>کمیسیون موتر</th>
+              <th>مجموع حواله</th>
+              <th>مجموع مصارف</th>
+              <th>مفاد خالص</th>
+              <th class="action-cell" scope="col">عملیات</th>
+            </tr>
+          </thead>
+          <tbody id="recordsTableBody">
+            <!-- Dynamically populated rows -->
+          </tbody>
+        </table>
+
+        <!-- Empty State UI -->
+        <div id="emptyState" class="empty-state" style="display: none;">
+          <svg class="empty-state-icon" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+          </svg>
+          <h3 class="empty-state-title">هیچ موتری ثبت نشده است</h3>
+          <p class="empty-state-desc">برای شروع، روی دکمه "ثبت موتر جدید" کلیک کنید و یا فایل اکسل وورک‌بوک گمرکی (شامل شیت موترها) را وارد کنید.</p>
+          <button class="btn btn-primary" onclick="document.getElementById('btnNewRecord').click()">
+            ثبت اولین موتر
+          </button>
+        </div>
+      </div>
+    </div>
+    </main>
+    <section id="remittancesView" class="main-workspace remittance-management" aria-labelledby="remittanceManagementTitle" hidden>
+      <div class="table-toolbar">
+        <div>
+          <h2 id="remittanceManagementTitle" class="section-heading">مدیریت حواله‌ها</h2>
+          <p class="section-subtitle">نقد قابل‌خرج بر پایهٔ دریافت واقعی است. حواله‌های بدون رسید دریافت، ماندهٔ نقدیِ نامعلوم دارند.</p>
+        </div>
+        <div class="inline-form-actions">
+          <button type="button" id="btnBackToDashboard" class="btn btn-secondary">بازگشت به داشبورد</button>
+          <button type="button" id="btnNewRemittance" class="btn btn-primary">ثبت حواله جدید</button>
+        </div>
+      </div>
+      <div class="ledger-drilldown-filters" aria-label="فیلتر مدیریت حواله‌ها">
+        <label class="form-group"><span class="form-label">حواله</span><select id="remittanceFilterId" class="form-select"><option value="">همه حواله‌ها</option></select></label>
+        <label class="form-group"><span class="form-label">موتر</span><select id="remittanceFilterVehicleId" class="form-select"><option value="">همه موترها</option></select></label>
+        <button type="button" id="btnClearRemittanceFilters" class="btn btn-secondary btn-sm">پاک‌کردن فیلترها</button>
+      </div>
+      <div class="table-container">
+        <table class="records-table" data-mobile-cards>
+          <thead><tr>
+            <th>شماره حواله</th><th>تاریخ</th><th>فرستنده</th><th>گیرنده</th><th>تعداد موترها</th>
+            <th>مجموع حواله</th><th>کسر صراف</th><th>خالص حواله</th><th>دریافت ثبت‌شده</th><th>مصارف نقد حواله</th><th>برداشت شخصی شریک</th><th>ماندهٔ نقدی</th><th>مجموع مصارف موتر</th><th>مصرف دفتر روزانه</th><th>مفاد خالص حواله</th><th>موترهای حواله‌شده و مفاد خالص هر موتر</th><th class="action-cell" scope="col">عملیات</th>
+          </tr></thead>
+          <tbody id="remittancesTableBody"></tbody>
+        </table>
+        <div id="remittancesEmpty" class="empty-state" hidden>
+          <h3 class="empty-state-title">حواله‌ای ثبت نشده است</h3>
+          <p class="empty-state-desc">برای شروع، یک حوالهٔ جدید بسازید یا فایل اکسل را وارد کنید.</p>
+        </div>
+      </div>
+    </section>
+
+    <main id="settlementsView" class="partner-account-view vehicle-settlements-view" data-app-view="settlements" hidden>
+      <div class="table-toolbar partner-account-header">
+        <div>
+          <h2 class="section-heading">تسویهٔ جداگانهٔ موترها</h2>
+          <p class="section-subtitle">حواله/صراف و فاکتور/پرداخت مشتری مستقل‌اند؛ هیچ مانده‌ای با حساب دیگر جمع یا جبران نمی‌شود.</p>
+        </div>
+        <div class="daily-header-actions">
+          <button id="btnPrintVehicleSettlements" class="btn btn-secondary btn-sm" type="button">چاپ / PDF</button>
+          <button id="btnExportVehicleSettlements" class="btn btn-secondary btn-sm" type="button">خروجی اکسل</button>
+          <a class="btn btn-secondary btn-sm" href="./index.html?view=customers">حساب مشتریان</a>
+        </div>
+      </div>
+
+      <p id="settlementSyncNotice" class="settings-note" role="status" hidden></p>
+
+      <div class="partner-kpi-grid daily-summary-grid">
+        <article class="kpi-card" style="--card-accent:hsl(var(--primary));">
+          <div class="kpi-label">موترهای ثبت‌شده</div><div class="kpi-value" id="settlementVehicleCount">0</div>
+          <div class="kpi-meta">حساب هر موتر جدا بررسی می‌شود</div>
+        </article>
+        <article class="kpi-card" style="--card-accent:hsl(var(--chart-3));">
+          <div class="kpi-label">حواله‌های بدون دریافت ثبت‌شده</div><div class="kpi-value" id="settlementUnknownCount">0</div>
+          <div class="kpi-meta">وضعیت حواله‌های قدیمی نامعلوم می‌ماند تا دریافت واقعی ثبت شود</div>
+        </article>
+        <article class="kpi-card" style="--card-accent:hsl(var(--chart-1));">
+          <div class="kpi-label">ماندهٔ حواله‌های ثبت‌شده</div><div class="kpi-value" id="settlementRemittanceOutstanding">0</div>
+          <div class="kpi-meta">پس از کسر صراف و دریافت‌های ثبت‌شده</div>
+        </article>
+        <article class="kpi-card" style="--card-accent:hsl(var(--destructive));">
+          <div class="kpi-label">ماندهٔ فاکتورهای مشتری</div><div class="kpi-value" id="settlementCustomerOutstanding">0</div>
+          <div class="kpi-meta">فاکتورهای جداگانه منهای پرداخت‌های همان فاکتور</div>
+        </article>
+      </div>
+
+      <section class="main-workspace partner-ledger-card" aria-labelledby="vehicleSettlementsTitle">
+        <div class="table-toolbar">
+          <div>
+            <h3 id="vehicleSettlementsTitle" class="section-heading">ماندهٔ هر موتر</h3>
+            <p class="section-subtitle">کسرهای صراف میان موترهای همان حواله مساوی پخش می‌شوند؛ دریافت حواله نیز به همین روش و تا سقف ماندهٔ هر موتر تخصیص می‌یابد.</p>
+          </div>
+        </div>
+        <div id="vehicleSettlementsTableContainer" class="table-container">
+          <table class="records-table">
+            <thead><tr>
+              <th>موتر / مشتری</th><th>حواله / مجموع</th><th>کسر صراف</th><th>دریافت حواله</th><th>مانده حواله</th><th>وضعیت حواله</th>
+              <th>فاکتور مشتری</th><th>پرداخت مشتری</th><th>مانده مشتری</th><th>وضعیت مشتری</th><th class="action-cell">عملیات</th>
+            </tr></thead>
+            <tbody id="vehicleSettlementsBody"></tbody>
+          </table>
+        </div>
+        <div id="vehicleSettlementsMobile" class="settlement-mobile-list"></div>
+          <div id="vehicleSettlementsEmpty" class="empty-state" hidden>
+            <h3 class="empty-state-title">موتر ثبت‌شده‌ای نیست</h3>
+            <p class="empty-state-desc">پس از ثبت موتر، ماندهٔ حواله و حساب مشتری در این صفحه جدا نمایش داده می‌شود.</p>
+          </div>
+      </section>
+
+      <section class="main-workspace partner-ledger-card" aria-labelledby="settlementReceiptTitle">
+        <div class="table-toolbar">
+          <div>
+            <h3 id="settlementReceiptTitle" class="section-heading">ثبت دریافت واقعی حواله از صراف</h3>
+            <p class="section-subtitle">فقط پولی را ثبت کنید که واقعاً از صراف تحویل گرفته‌اید. مبالغ قدیمی خودکار دریافت‌شده فرض نمی‌شوند.</p>
+          </div>
+        </div>
+        <form id="settlementReceiptForm" class="partner-transaction-form">
+          <input type="hidden" id="settlementReceiptId">
+          <label class="form-group">
+            <span class="form-label">حواله</span>
+            <select id="settlementReceiptRemittance" class="form-select" required>
+              <option value="">حواله را انتخاب کنید</option>
+            </select>
+          </label>
+          <label class="form-group">
+            <span class="form-label">مبلغ واقعاً دریافت‌شده</span>
+            <input id="settlementReceiptAmount" class="form-input" type="number" inputmode="decimal" min="0.01" step="any" required>
+          </label>
+          <label class="form-group">
+            <span class="form-label">تاریخ دریافت</span>
+            <input id="settlementReceiptDate" class="form-input" type="date" data-shamsi-field="iso" required>
+          </label>
+          <label class="form-group partner-description-field">
+            <span class="form-label">یادداشت</span>
+            <input id="settlementReceiptDescription" class="form-input" maxlength="300" placeholder="اختیاری">
+          </label>
+          <p id="settlementReceiptLimitHint" class="form-hint"></p>
+          <button id="settlementReceiptSave" class="btn btn-primary" type="submit" data-permission="settle">ثبت دریافت حواله</button>
+          <button id="settlementReceiptCancel" class="btn btn-secondary" type="button" data-permission="settle" hidden>لغو ویرایش</button>
+        </form>
+      </section>
+
+      <section class="main-workspace partner-ledger-card" aria-labelledby="settlementReceiptsHistoryTitle">
+        <div class="table-toolbar">
+          <div>
+            <h3 id="settlementReceiptsHistoryTitle" class="section-heading">تاریخچهٔ دریافت حواله</h3>
+            <p class="section-subtitle">حذف دریافت با مجوز مدیر انجام می‌شود؛ پس از حذف، ماندهٔ حواله دوباره محاسبه خواهد شد.</p>
+          </div>
+        </div>
+        <div class="table-container">
+          <table class="records-table" data-mobile-cards>
+            <thead><tr><th>تاریخ</th><th>حواله</th><th>مبلغ</th><th>یادداشت</th><th>همگام‌سازی</th><th class="action-cell">عملیات</th></tr></thead>
+            <tbody id="settlementReceiptsBody"></tbody>
+          </table>
+          <div id="settlementReceiptsEmpty" class="empty-state" hidden>
+            <h3 class="empty-state-title">دریافتی ثبت نشده است</h3>
+            <p class="empty-state-desc">پس از تحویل پول از صراف، مبلغ و تاریخ واقعی آن را ثبت کنید.</p>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <main id="partnersView" class="partner-account-view" data-app-view="partners" hidden>
+      <div class="table-toolbar partner-account-header">
+        <div>
+          <h2 class="section-heading">شرکا و تسویهٔ سهم</h2>
+          <p class="section-subtitle">سهم‌ها از مفاد خالص شرکت محاسبه می‌شوند؛ درآمد و مصارف شخصی غفران در صفحهٔ جداگانه است.</p>
+        </div>
+        <div class="partner-report-filters">
+          <label class="form-group partner-period-control" for="partnerAccountPeriod">
+            <span class="form-label">بازهٔ سهم شرکت</span>
+            <select id="partnerAccountPeriod" class="form-select">
+              <option value="week">هفته جاری</option>
+              <option value="month" selected>ماه جاری</option>
+              <option value="custom">بازه دلخواه</option>
+            </select>
+          </label>
+          <div id="partnerAccountCustomFields" class="partner-date-range" hidden>
+            <label class="form-group"><span class="form-label">از تاریخ</span><input id="partnerAccountStart" class="form-input" type="date" data-shamsi-field="iso"></label>
+            <label class="form-group"><span class="form-label">تا تاریخ</span><input id="partnerAccountEnd" class="form-input" type="date" data-shamsi-field="iso"></label>
+          </div>
+          <a class="btn btn-secondary btn-sm" href="./index.html?view=ghofran">حساب غفران</a>
+          <button type="button" id="btnBackFromPartners" class="btn btn-secondary">بازگشت به داشبورد</button>
+        </div>
+      </div>
+
+      <section class="main-workspace partner-ledger-card partner-share-workspace" aria-labelledby="partnerAccountSharesTitle">
+        <div class="table-toolbar">
+          <div>
+            <h3 id="partnerAccountSharesTitle" class="section-heading">سهم پرداخت‌نشدهٔ شرکا</h3>
+            <p class="section-subtitle">ماندهٔ هر شریک برابر سهم از مفاد خالص ثبت‌شده، منهای تسویه‌های همان شریک است.</p>
+          </div>
+        </div>
+        <div id="partnerAccountShareBalances" class="partner-kpi-grid partner-account-share-balances"></div>
+      </section>
+
+      <section class="main-workspace partner-ledger-card" aria-labelledby="fullPartnerSettlementTitle">
+        <div class="table-toolbar">
+          <div>
+            <h3 id="fullPartnerSettlementTitle" class="section-heading">تسویهٔ کامل همهٔ موترها و شرکا</h3>
+            <p class="section-subtitle">پیش از ثبت، مجموع سهم هر شریک و سهم موترهایش را می‌بینید. فقط مبلغی را ثبت کنید که واقعاً پرداخت شده؛ تاریخچه حذف نمی‌شود.</p>
+          </div>
+          <button type="button" id="btnPreviewFullPartnerSettlement" class="btn btn-secondary" data-permission="settle">
+            پیش‌نمایش مجموع تسویه
+          </button>
+        </div>
+        <div id="fullPartnerSettlementPreview" hidden>
+          <div class="kpi-card">
+            <div class="kpi-label">مجموع پرداخت کامل به شرکای دارای مانده</div>
+            <div class="kpi-value" id="fullPartnerSettlementTotal">0 افغانی</div>
+          </div>
+          <div id="fullPartnerSettlementBreakdown" class="partner-kpi-grid"></div>
+          <p id="fullPartnerSettlementStatus" class="form-hint" role="status" aria-live="polite"></p>
+          <div class="inline-form-actions">
+            <button type="button" id="btnConfirmFullPartnerSettlement" class="btn btn-primary" data-permission="settle" disabled>
+              تأیید پرداخت کامل و ثبت
+            </button>
+            <button type="button" id="btnCancelFullPartnerSettlement" class="btn btn-secondary">
+              بستن پیش‌نمایش
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <div class="partner-kpi-grid">
+        <article class="kpi-card" style="--card-accent: hsl(var(--chart-2));"><div class="kpi-label">مفاد خالص شرکت</div><div class="kpi-value" id="partnerAccountNetProfit">0</div><div class="kpi-meta" id="partnerAccountPeriodLabel">ماه جاری</div></article>
+        <article class="kpi-card" style="--card-accent: hsl(var(--primary));"><div class="kpi-label">سهم غفران 52٪</div><div class="kpi-value" id="partnerAccountShare">0</div><div class="kpi-meta">از مفاد شرکت در بازهٔ انتخابی</div></article>
+        <article class="kpi-card" style="--card-accent: hsl(var(--chart-1));"><div class="kpi-label">سهم شریک دوم 42٪</div><div class="kpi-value" id="partnerAccountShare2">0</div><div class="kpi-meta">از مفاد شرکت در بازهٔ انتخابی</div></article>
+        <article class="kpi-card" style="--card-accent: hsl(var(--chart-5));"><div class="kpi-label">سهم شریک سوم 6٪</div><div class="kpi-value" id="partnerAccountShare3">0</div><div class="kpi-meta">از مفاد شرکت در بازهٔ انتخابی</div></article>
+      </div>
+
+      <section class="main-workspace partner-ledger-card" aria-labelledby="partnerTransactionTitle">
+        <div class="table-toolbar">
+          <div><h3 id="partnerTransactionTitle" class="section-heading">تاریخچهٔ تسویهٔ سهم</h3><p class="section-subtitle">تسویه‌های تازه به موترهای انتخاب‌شده پیوند می‌شوند؛ برداشت شخصی در دفتر جدا می‌ماند و از سهم بعدی کم می‌شود.</p></div>
+          <div class="inline-form-actions">
+            <label class="form-group"><span class="form-label">شریک</span><select id="partnerSettlementHistoryFilter" class="form-select"><option value="">همه شرکا</option></select></label>
+            <a class="btn btn-secondary btn-sm" href="./index.html?view=daily">دفتر روزانه و ثبت تسویه</a>
+          </div>
+        </div>
+        <div class="table-container">
+          <table class="records-table" data-mobile-cards><thead><tr><th>تاریخ</th><th>شریک</th><th>موتر</th><th>مبلغ تسویه‌شده</th><th>شرح</th><th>وضعیت</th><th class="action-cell">عملیات</th></tr></thead><tbody id="partnerSettlementHistoryBody"></tbody></table>
+          <div id="partnerSettlementHistoryEmpty" class="empty-state" hidden><h3 class="empty-state-title">تسویه‌ای ثبت نشده است</h3><p class="empty-state-desc">تسویهٔ سهم هر شریک را از دفتر روزانه ثبت کنید؛ سپس اینجا نمایش داده می‌شود.</p></div>
+        </div>
+        <section id="partnerSettlementReconcilePanel" class="main-workspace" aria-labelledby="partnerSettlementReconcileTitle" hidden>
+          <div class="table-toolbar">
+            <div>
+              <h3 id="partnerSettlementReconcileTitle" class="section-heading">پیوند تسویهٔ قبلی به موترها</h3>
+              <p class="section-subtitle">مبلغ و ماندهٔ کلی شریک تغییر نمی‌کند؛ تنها سهم هر موتر دوباره محاسبه می‌شود.</p>
+            </div>
+          </div>
+          <p id="partnerSettlementReconcilePayout" class="form-hint"></p>
+          <div id="partnerSettlementReconcileVehicles" class="settlement-vehicle-options" role="group" aria-label="انتخاب موترهای تسویهٔ قبلی"></div>
+          <div id="partnerSettlementReconcilePreview" class="form-hint" role="status" aria-live="polite"></div>
+          <div class="inline-form-actions">
+            <button type="button" id="btnSavePartnerSettlementReconcile" class="btn btn-primary" data-permission="settle" disabled>تأیید و ذخیرهٔ پیوند</button>
+            <button type="button" id="btnCancelPartnerSettlementReconcile" class="btn btn-secondary" data-permission="settle">لغو</button>
+          </div>
+        </section>
+      </section>
+      <section class="main-workspace partner-ledger-card" aria-labelledby="partnerDrawHistoryTitle">
+        <div class="table-toolbar">
+          <div>
+            <h3 id="partnerDrawHistoryTitle" class="section-heading">دفتر برداشت شخصی شرکا</h3>
+            <p class="section-subtitle">برداشت از دخل شرکت یا نقد حواله ثبت می‌شود؛ هزینهٔ شرکت نیست و از سهم آیندهٔ همان شریک کسر می‌شود.</p>
+          </div>
+          <button id="btnNewPartnerDraw" type="button" class="btn btn-primary btn-sm" data-permission="settle">ثبت برداشت شخصی</button>
+        </div>
+        <div class="table-container">
+          <table class="records-table" data-mobile-cards>
+            <thead><tr><th>تاریخ</th><th>شریک</th><th>منبع پول</th><th>حواله</th><th>مبلغ</th><th>شرح</th><th>وضعیت</th><th class="action-cell">عملیات</th></tr></thead>
+            <tbody id="partnerDrawHistoryBody"></tbody>
+          </table>
+          <div id="partnerDrawHistoryEmpty" class="empty-state" hidden>
+            <h3 class="empty-state-title">برداشت شخصی ثبت نشده است</h3>
+            <p class="empty-state-desc">برداشت شریک را اینجا ثبت کنید؛ حساب شرکت و مفاد موتر تغییر نمی‌کند.</p>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <main id="ghofranView" class="partner-account-view" data-app-view="ghofran" hidden>
+      <div class="table-toolbar partner-account-header">
+        <div>
+          <h2 class="section-heading">حساب شخصی غفران</h2>
+          <p class="section-subtitle">دفتر شخصی جداست؛ مجموع افغانیِ شخصی و سهم پرداخت‌نشدهٔ 52٪ شرکت فقط برای نمایش در بالا جمع شده است. دالر جدا می‌ماند.</p>
+        </div>
+        <div class="partner-report-filters" aria-label="فیلتر و خروجی دفتر شخصی غفران">
+          <div class="partner-date-range">
+            <label class="form-group"><span class="form-label">از تاریخ</span><input id="partnerHistoryStart" class="form-input" type="date" data-shamsi-field="iso"></label>
+            <label class="form-group"><span class="form-label">تا تاریخ</span><input id="partnerHistoryEnd" class="form-input" type="date" data-shamsi-field="iso"></label>
+          </div>
+          <button type="button" id="btnClearPartnerHistoryFilter" class="btn btn-secondary btn-sm">پاک‌کردن فیلتر</button>
+          <button type="button" id="btnPrintPartnerStatement" class="btn btn-secondary btn-sm">چاپ / ذخیره PDF</button>
+          <button type="button" id="btnSavePartnerStatement" class="btn btn-secondary btn-sm">ذخیره فایل CSV</button>
+          <a class="btn btn-secondary btn-sm" href="./partners.html">شرکا و تسویه سهم</a>
+          <a class="btn btn-secondary btn-sm" href="./index.html">بازگشت به داشبورد</a>
+        </div>
+      </div>
+      <section class="main-workspace ghofran-combined-summary" aria-labelledby="ghofranCombinedTitle">
+        <div class="table-toolbar">
+          <div>
+            <h3 id="ghofranCombinedTitle" class="section-heading">مجموع حساب شخصی و سهم شرکت غفران</h3>
+            <p class="section-subtitle">ماندهٔ شخصی افغانیِ همهٔ ثبت‌ها + سهم 52٪ شرکت پس از تسویه‌های ثبت‌شده. این فقط جمع نمایشی است؛ ثبت‌ها و دفترها جدا می‌مانند.</p>
+          </div>
+        </div>
+        <div class="partner-kpi-grid ghofran-combined-grid">
+          <article class="kpi-card ghofran-combined-total" style="--card-accent: hsl(var(--primary));">
+            <div class="kpi-label">مجموع افغانی · همهٔ ثبت‌ها</div>
+            <div class="kpi-value" aria-live="polite" aria-atomic="true"><span id="partnerCombinedAfnBalance">0</span><span class="kpi-unit">افغانی</span></div>
+            <div class="kpi-meta">ماندهٔ شخصی + سهم باقی‌ماندهٔ شرکت</div>
+          </article>
+          <article class="kpi-card" style="--card-accent: hsl(var(--chart-1));">
+            <div class="kpi-label">ماندهٔ شخصی افغانی</div>
+            <div class="kpi-value" id="partnerCombinedPersonalAfnBalance">0</div>
+            <div class="kpi-meta">درآمد منهای مصارف شخصی؛ همهٔ ثبت‌ها</div>
+          </article>
+          <article class="kpi-card" style="--card-accent: hsl(var(--chart-3));">
+            <div class="kpi-label">سهم 52٪ شرکت پس از تسویه‌ها</div>
+            <div class="kpi-value" id="partnerCombinedCompanyShareBalance">0</div>
+            <div class="kpi-meta">سهم محاسبه‌شده منهای تسویه‌های ثبت‌شده</div>
+          </article>
+        </div>
+        <p class="ghofran-combined-status" id="partnerCombinedShareStatus" role="status" hidden></p>
+      </section>
+      <div class="partner-kpi-grid">
+        <article class="kpi-card" style="--card-accent: hsl(var(--chart-2));"><div class="kpi-label">درآمد شخصی (افغانی)</div><div class="kpi-value" id="partnerAccountIncome">0</div><div class="kpi-meta">بر اساس فیلتر تاریخ دفتر</div></article>
+        <article class="kpi-card" style="--card-accent: hsl(var(--destructive));"><div class="kpi-label">مصارف شخصی (افغانی)</div><div class="kpi-value" id="partnerAccountExpense">0</div><div class="kpi-meta">بر اساس فیلتر تاریخ دفتر</div></article>
+        <article class="kpi-card" style="--card-accent: hsl(var(--chart-1));"><div class="kpi-label">مانده حساب شخصی (افغانی)</div><div class="kpi-value" id="partnerAccountBalance">0</div><div class="kpi-meta">درآمد شخصی منهای مصارف شخصی</div></article>
+      </div>
+
+      <section class="partner-usd-summary" aria-labelledby="partnerUsdTitle">
+        <h3 id="partnerUsdTitle" class="section-heading">حساب جداگانهٔ دالر غفران</h3>
+        <p class="section-subtitle">ارقام دالر با افغانی یا سهم مفاد شرکت جمع و تبدیل نمی‌شوند.</p>
+        <div class="partner-kpi-grid">
+          <article class="kpi-card" style="--card-accent: hsl(var(--chart-2));"><div class="kpi-label">درآمد شخصی (دالر)</div><div class="kpi-value" id="partnerUsdIncome">0</div><div class="kpi-meta">بر اساس فیلتر تاریخ دفتر</div></article>
+          <article class="kpi-card" style="--card-accent: hsl(var(--destructive));"><div class="kpi-label">مصارف شخصی (دالر)</div><div class="kpi-value" id="partnerUsdExpense">0</div><div class="kpi-meta">بر اساس فیلتر تاریخ دفتر</div></article>
+          <article class="kpi-card" style="--card-accent: hsl(var(--chart-1));"><div class="kpi-label">مانده حساب شخصی (دالر)</div><div class="kpi-value" id="partnerUsdBalance">0</div><div class="kpi-meta">درآمد دالر منهای مصارف دالر</div></article>
+        </div>
+      </section>
+
+      <section class="main-workspace partner-ledger-card" aria-labelledby="partnerTransactionTitle">
+        <div class="table-toolbar">
+          <div><h3 id="partnerTransactionTitle" class="section-heading">ثبت درآمد یا مصرف شخصی</h3><p class="section-subtitle">این تراکنش‌ها در دفتر شخصی غفران ثبت می‌شوند و از سهم شرکت کم نمی‌شوند.</p></div>
+        </div>
+        <form id="partnerTransactionForm" class="partner-transaction-form">
+          <label class="form-group"><span class="form-label">نوع تراکنش</span><select id="partnerTransactionType" class="form-select"><option value="income">درآمد شخصی</option><option value="expense">مصرف شخصی</option></select></label>
+          <label class="form-group"><span class="form-label">ارز</span><select id="partnerTransactionCurrency" class="form-select"><option value="AFN" selected>افغانی</option><option value="USD">دالر</option></select></label>
+          <label class="form-group"><span class="form-label">مبلغ</span><input id="partnerTransactionAmount" class="form-input" type="number" inputmode="decimal" min="0.01" step="any" required></label>
+          <label class="form-group"><span class="form-label">تاریخ</span><input id="partnerTransactionDate" class="form-input" type="date" data-shamsi-field="iso" required></label>
+          <label class="form-group partner-description-field"><span class="form-label">شرح</span><input id="partnerTransactionDescription" class="form-input" maxlength="300" placeholder="توضیح کوتاه"></label>
+          <button type="submit" class="btn btn-primary">ثبت تراکنش شخصی</button>
+        </form>
+      </section>
+
+      <section class="main-workspace partner-ledger-card" aria-labelledby="partnerLedgerTitle">
+        <div class="table-toolbar">
+          <div><h3 id="partnerLedgerTitle" class="section-heading">تاریخچهٔ درآمد و مصارف شخصی</h3><p class="section-subtitle">تراکنش‌های غفران با حالت آنلاین و آفلاین در همین دفتر نگهداری می‌شوند.</p></div>
+        </div>
+        <div class="table-container">
+          <table class="records-table" data-mobile-cards><thead><tr><th>تاریخ</th><th>نوع</th><th>شرح</th><th>مبلغ</th><th>ارز</th><th class="action-cell" scope="col">عملیات</th></tr></thead><tbody id="partnerTransactionsBody"></tbody></table>
+          <div id="partnerTransactionsEmpty" class="empty-state" hidden><h3 class="empty-state-title">تراکنش شخصی ثبت نشده است</h3><p class="empty-state-desc">درآمد یا مصرف شخصی غفران را از فرم بالا ثبت کنید.</p></div>
+        </div>
+      </section>
+    </main>
+
+    <main id="trainingView" class="partner-account-view training-view" data-app-view="training" hidden>
+      <div class="table-toolbar partner-account-header training-header">
+        <div>
+          <h2 class="section-heading">آموزش حسابداری و تسویه</h2>
+          <p class="section-subtitle">تمرین کوتاه برای ثبت درست مفاد موتر، نقدهٔ حواله، دفترها و سهم شرکا.</p>
+        </div>
+        <div class="training-mode-switch" role="tablist" aria-label="روش آموزش">
+          <button type="button" id="btnFlashcardsMode" class="btn btn-primary btn-sm" role="tab" aria-selected="true" aria-controls="flashcardModePanel">فلش‌کارت</button>
+          <button type="button" id="btnAccountingQuizMode" class="btn btn-secondary btn-sm" role="tab" aria-selected="false" aria-controls="trainingQuizPanel">آزمون تمرینی</button>
+        </div>
+      </div>
+
+      <section id="flashcardModePanel" class="training-mode-panel" role="tabpanel" aria-labelledby="btnFlashcardsMode">
+        <div class="partner-kpi-grid training-stat-grid">
+          <article class="kpi-card"><div class="kpi-label">کارت‌های مرورشده</div><div class="kpi-value" id="trainingReviewedCount">0</div><div class="kpi-meta" id="trainingSessionAccuracy">در این نشست</div></article>
+          <article class="kpi-card"><div class="kpi-label">مرورهای لازم امروز</div><div class="kpi-value" id="trainingDueCount">0</div><div class="kpi-meta">کارت‌های موعددار و تازه</div></article>
+          <article class="kpi-card"><div class="kpi-label">پیوستگی تمرین</div><div class="kpi-value" id="trainingStreak">0</div><div class="kpi-meta">روزهای تمرین پیاپی</div></article>
+        </div>
+
+        <section class="main-workspace training-panel" aria-labelledby="trainingCardsTitle">
+          <div class="table-toolbar">
+            <div>
+              <h3 id="trainingCardsTitle" class="section-heading">مرور فلش‌کارت</h3>
+              <p class="section-subtitle">یک پاسخ را به یاد بیاورید، سپس کارت را برگردانید و میزان یادآوری را ثبت کنید.</p>
+            </div>
+            <label class="form-group training-topic-filter" for="trainingTopicFilter">
+              <span class="form-label">موضوع</span>
+              <select id="trainingTopicFilter" class="form-select"></select>
+            </label>
+          </div>
+          <article id="trainingFlashcard" class="training-flashcard" aria-live="polite">
+            <div class="training-flashcard-meta">
+              <span id="trainingCardTopic" class="stage-tag">حسابداری</span>
+              <span id="trainingCardType" class="sync-badge">پرسش</span>
+              <span id="trainingCardDifficulty" class="training-difficulty">آسان</span>
+              <span id="trainingLeechBadge" class="training-leech" hidden>نیازمند بازنویسی</span>
+            </div>
+            <p id="trainingCardCounter" class="training-card-counter"></p>
+            <p id="trainingCardFront" class="training-card-front"></p>
+            <p id="trainingCardBack" class="training-card-back" hidden></p>
+            <div class="training-card-actions">
+              <button type="button" id="btnFlipTrainingCard" class="btn btn-primary">دیدن پاسخ</button>
+              <button type="button" id="btnSkipTrainingCard" class="btn btn-secondary">بعدی</button>
+            </div>
+            <div id="trainingGradeActions" class="training-grade-actions" hidden>
+              <span class="form-label">چقدر آسان به یاد آوردید؟</span>
+              <div>
+                <button type="button" class="btn btn-destructive" data-training-grade="1">دوباره</button>
+                <button type="button" class="btn btn-secondary" data-training-grade="3">سخت</button>
+                <button type="button" class="btn btn-secondary" data-training-grade="4">خوب</button>
+                <button type="button" class="btn btn-primary" data-training-grade="5">آسان</button>
+              </div>
+            </div>
+            <div id="trainingCardEmpty" class="empty-state" hidden>
+              <h3 class="empty-state-title">فعلاً کارتی برای مرور نیست</h3>
+              <p class="empty-state-desc">موضوع دیگری انتخاب کنید یا بعداً برای کارت‌های موعددار برگردید.</p>
+              <button type="button" id="btnRestartTrainingSession" class="btn btn-secondary">شروع مرور دوباره</button>
+            </div>
+          </article>
+          <p class="form-hint training-offline-note">پیشرفت مرور روی همین دستگاه ذخیره می‌شود؛ فلش‌کارت‌ها بدون اینترنت هم باز می‌شوند.</p>
+          <p id="trainingStorageNotice" class="form-hint" hidden></p>
+        </section>
+      </section>
+
+      <section id="trainingQuizPanel" class="training-mode-panel" role="tabpanel" aria-labelledby="btnAccountingQuizMode" hidden>
+        <section class="main-workspace training-panel" aria-labelledby="trainingQuizTitle">
+          <div class="table-toolbar">
+            <div>
+              <h3 id="trainingQuizTitle" class="section-heading">آزمون حسابداری و تسویه</h3>
+              <p class="section-subtitle">پرسش‌ها از قواعد حسابداری تأییدشدهٔ همین برنامه ساخته شده‌اند و به اینترنت یا سرویس بیرونی نیاز ندارند.</p>
+            </div>
+            <label class="form-group training-topic-filter" for="trainingQuizTopicFilter">
+              <span class="form-label">موضوع آزمون</span>
+              <select id="trainingQuizTopicFilter" class="form-select"></select>
+            </label>
+          </div>
+          <div id="trainingQuizContent">
+            <p id="trainingQuizCounter" class="training-card-counter"></p>
+            <h4 id="trainingQuizQuestion" class="training-quiz-question"></h4>
+            <div id="trainingQuizChoices" class="training-quiz-choices"></div>
+            <p id="trainingQuizFeedback" class="training-quiz-feedback" aria-live="polite"></p>
+            <button type="button" id="btnNextQuizQuestion" class="btn btn-primary" disabled>پرسش بعدی</button>
+          </div>
+          <div id="trainingQuizEmpty" class="empty-state" hidden>
+            <h3 class="empty-state-title">پرسشی برای این موضوع نیست</h3>
+            <p class="empty-state-desc">موضوع دیگری برای آزمون انتخاب کنید.</p>
+          </div>
+          <div id="trainingQuizResult" class="training-quiz-result" hidden>
+            <h4>نتیجهٔ تمرین</h4>
+            <p id="trainingQuizScore"></p>
+            <button type="button" id="btnReviewQuizWeakTopic" class="btn btn-secondary">مرور فلش‌کارت‌های این موضوع</button>
+            <button type="button" id="btnRestartTrainingQuiz" class="btn btn-primary">شروع دوباره</button>
+          </div>
+        </section>
+      </section>
+    </main>
+
+    <main id="sarafView" class="partner-account-view" data-app-view="saraf" hidden>
+      <div class="table-toolbar partner-account-header">
+        <div>
+          <h2 class="section-heading">حساب جان محمد صراف و پیش‌پرداخت موترها</h2>
+          <p class="section-subtitle">قرض صراف برای مصارف موترها را ثبت کنید و هنگام رسیدن حواله، مبلغ تسویه را از همان حواله کسر کنید. هزینه را نیز در مصارف خود موتر ثبت نمایید.</p>
+        </div>
+        <div class="partner-report-filters">
+          <div class="partner-date-range" aria-label="فیلتر تاریخ دفتر صراف">
+            <label class="form-group"><span class="form-label">از تاریخ</span><input id="sarafHistoryStart" class="form-input" type="date" data-shamsi-field="iso"></label>
+            <label class="form-group"><span class="form-label">تا تاریخ</span><input id="sarafHistoryEnd" class="form-input" type="date" data-shamsi-field="iso"></label>
+          </div>
+          <button type="button" id="btnClearSarafHistoryFilter" class="btn btn-secondary btn-sm">پاک‌کردن فیلتر</button>
+          <button type="button" id="btnPrintSarafStatement" class="btn btn-secondary btn-sm">چاپ / ذخیره PDF</button>
+          <button type="button" id="btnSaveSarafStatement" class="btn btn-secondary btn-sm">ذخیره فایل CSV</button>
+          <button type="button" id="btnBackFromSaraf" class="btn btn-secondary">بازگشت به داشبورد</button>
+        </div>
+      </div>
+      <div class="ledger-drilldown-filters" aria-label="فیلتر دفتر صراف">
+        <label class="form-group"><span class="form-label">ارز</span><select id="sarafFilterCurrency" class="form-select"><option value="all">همه ارزها</option><option value="AFN">افغانی · AFN</option><option value="USD">دالر · USD</option></select></label>
+        <label class="form-group"><span class="form-label">موتر</span><select id="sarafFilterVehicleId" class="form-select"><option value="">همه موترها</option></select></label>
+        <label class="form-group"><span class="form-label">حواله</span><select id="sarafFilterRemittanceId" class="form-select"><option value="">همه حواله‌ها</option></select></label>
+      </div>
+
+      <div class="partner-kpi-grid">
+        <article class="kpi-card" style="--card-accent: hsl(var(--destructive));"><div class="kpi-label">بدهی باقی‌مانده به جان محمد (افغانی)</div><div class="kpi-value" id="sarafOutstanding">0</div><div class="kpi-meta">ماندهٔ واقعی بر پایهٔ تمام پیش‌پرداخت‌ها و تسویه‌ها</div></article>
+        <article class="kpi-card" style="--card-accent: hsl(var(--primary));"><div class="kpi-label">مجموع پیش‌پرداخت جان محمد (افغانی)</div><div class="kpi-value" id="sarafAdvances">0</div><div class="kpi-meta">تمام موترها</div></article>
+        <article class="kpi-card" style="--card-accent: hsl(var(--chart-2));"><div class="kpi-label">مجموع تسویه از حواله‌ها (افغانی)</div><div class="kpi-value" id="sarafRepayments">0</div><div class="kpi-meta">پرداخت‌شده به صراف</div></article>
+      </div>
+
+      <section id="sarafUsdSummary" class="partner-usd-summary" aria-labelledby="sarafUsdTitle" hidden>
+        <h3 id="sarafUsdTitle" class="section-heading">ثبت‌های دالری قدیمی دفتر صراف</h3>
+        <p class="section-subtitle">دفتر صراف اکنون فقط افغانی است. ثبت‌های دالری قدیمی حذف یا تبدیل نمی‌شوند؛ در این دستگاه می‌مانند و برای جلوگیری از تبدیل نادرست به افغانی همگام نمی‌شوند.</p>
+        <div class="partner-kpi-grid">
+          <article class="kpi-card" style="--card-accent: hsl(var(--destructive));"><div class="kpi-label">بدهی باقی‌مانده (دالر)</div><div class="kpi-value" id="sarafUsdOutstanding">0</div><div class="kpi-meta">ماندهٔ واقعی بر پایهٔ تمام قرض‌ها و تسویه‌های دالری</div></article>
+          <article class="kpi-card" style="--card-accent: hsl(var(--primary));"><div class="kpi-label">مجموع قرض (دالر)</div><div class="kpi-value" id="sarafUsdAdvances">0</div><div class="kpi-meta">فقط ثبت‌های دالری</div></article>
+          <article class="kpi-card" style="--card-accent: hsl(var(--chart-2));"><div class="kpi-label">مجموع تسویه (دالر)</div><div class="kpi-value" id="sarafUsdRepayments">0</div><div class="kpi-meta">بدون کسر از حواله</div></article>
+        </div>
+      </section>
+
+      <section class="main-workspace partner-ledger-card" aria-labelledby="sarafTransactionTitle">
+        <div class="table-toolbar"><div><h3 id="sarafTransactionTitle" class="section-heading">ثبت پیش‌پرداخت یا تسویه</h3><p class="section-subtitle">قرض و بازپرداخت صراف مفاد را تغییر نمی‌دهد. مصرف واقعی را یک‌بار در دفتر موتر یا دفتر روزانه ثبت کنید.</p></div></div>
+        <form id="sarafTransactionForm" class="partner-transaction-form">
+          <label class="form-group"><span class="form-label">نوع تراکنش</span><select id="sarafTransactionType" class="form-select"><option value="advance">پیش‌پرداخت یا قرض صراف</option><option value="repayment">تسویه از حواله</option></select></label>
+          <label id="sarafAdvanceLinkGroup" class="form-group" hidden><span class="form-label">پیوند پیش‌پرداخت</span><select id="sarafAdvanceLinkType" class="form-select"><option value="vehicle">هزینهٔ مشخص یک موتر</option><option value="remittance">قرض نقدی برای حواله</option></select></label>
+          <label id="sarafVehicleGroup" class="form-group"><span class="form-label">موتر مرتبط</span><select id="sarafVehicleId" class="form-select" required></select></label>
+          <label id="sarafRemittanceGroup" class="form-group" hidden><span class="form-label">حواله مرتبط</span><select id="sarafRemittanceId" class="form-select"></select></label>
+          <label class="form-group"><span class="form-label">مبلغ</span><input id="sarafTransactionAmount" class="form-input" type="number" inputmode="decimal" min="0.01" step="any" required></label>
+          <label class="form-group"><span class="form-label">تاریخ</span><input id="sarafTransactionDate" class="form-input" type="date" data-shamsi-field="iso" required></label>
+          <label class="form-group partner-description-field"><span class="form-label">شرح</span><input id="sarafTransactionDescription" class="form-input" maxlength="300" placeholder="مثلاً پول سرحد موتر"></label>
+          <button type="submit" class="btn btn-primary">ثبت در حساب جان محمد</button>
+          <p id="sarafRepaymentHint" class="form-hint" hidden></p>
+          <p class="form-hint">این دفتر فقط افغانی را ثبت می‌کند. قرض و بازپرداخت صراف به‌تنهایی مفاد را تغییر نمی‌دهد.</p>
+        </form>
+      </section>
+
+      <section class="main-workspace partner-ledger-card" aria-labelledby="sarafLedgerTitle">
+        <div class="table-toolbar"><div><h3 id="sarafLedgerTitle" class="section-heading">تاریخچه حساب جان محمد صراف</h3><p class="section-subtitle">ردیف‌های جدول از فیلتر تاریخ، ارز، موتر و حواله پیروی می‌کنند. خلاصه‌های افغانی و دالر در بالا مستقل از فیلتر جدول و جداگانه محاسبه می‌شوند.</p></div></div>
+        <div class="table-container">
+          <table class="records-table" data-mobile-cards><thead><tr><th>تاریخ</th><th>نوع تراکنش</th><th>موتر / حواله</th><th>شرح</th><th>مبلغ</th><th>ارز</th><th class="action-cell" scope="col">عملیات</th></tr></thead><tbody id="sarafTransactionsBody"></tbody></table>
+          <div id="sarafTransactionsEmpty" class="empty-state" hidden><h3 class="empty-state-title">تراکنش جان محمد صراف ثبت نشده است</h3><p class="empty-state-desc">پیش‌پرداخت صراف یا تسویه از حواله را از فرم بالا ثبت کنید.</p></div>
+        </div>
+      </section>
+    </main>
+
+    <main id="dailyView" class="partner-account-view daily-ledger-view" data-app-view="daily" hidden>
+      <div class="table-toolbar partner-account-header">
+        <div>
+          <h2 class="section-heading">دفتر درآمد، مصارف و تسویه شرکا</h2>
+          <p class="section-subtitle">دفتر مستقل روزانه؛ ثبت‌های این صفحه مفاد موترها را تغییر نمی‌دهند. تسویه شریک از سهم پرداخت‌نشده‌اش کم می‌شود.</p>
+        </div>
+        <div class="daily-header-actions">
+          <label class="form-group" for="dailyFilterDate">
+            <span class="form-label">نمایش روز</span>
+            <input id="dailyFilterDate" class="form-input" type="date" data-shamsi-field="iso">
+          </label>
+          <button type="button" id="btnBackFromDaily" class="btn btn-secondary">بازگشت به داشبورد</button>
+        </div>
+      </div>
+      <div class="ledger-drilldown-filters" aria-label="فیلتر دفتر روزانه">
+        <label class="form-group"><span class="form-label">ارز</span><select id="dailyFilterCurrency" class="form-select"><option value="AFN" selected>افغانی · AFN</option><option value="USD">دالر · USD</option></select></label>
+        <label class="form-group"><span class="form-label">نوع ثبت</span><select id="dailyFilterType" class="form-select"><option value="all">همه ثبت‌ها</option><option value="expense">مصارف</option></select></label>
+        <label class="form-group"><span class="form-label">موتر</span><select id="dailyFilterVehicleId" class="form-select"><option value="">همه موترها</option></select></label>
+        <label class="form-group"><span class="form-label">حواله</span><select id="dailyFilterRemittanceId" class="form-select"><option value="">همه حواله‌ها</option></select></label>
+        <button type="button" id="btnClearDailyLedgerFilters" class="btn btn-secondary btn-sm">پاک‌کردن فیلترها</button>
+      </div>
+
+      <div class="partner-kpi-grid daily-summary-grid">
+        <article class="kpi-card" style="--card-accent: hsl(var(--chart-2));"><div class="kpi-label">درآمد روز</div><div class="kpi-value" id="dailyIncomeTotal">0</div><div class="kpi-meta">ارز انتخاب‌شده</div></article>
+        <article class="kpi-card" style="--card-accent: hsl(var(--destructive));"><div class="kpi-label">مصارف واقعی روز</div><div class="kpi-value" id="dailyExpenseTotal">0</div><div class="kpi-meta">ارز انتخاب‌شده</div></article>
+        <article class="kpi-card" style="--card-accent: hsl(var(--destructive));"><div class="kpi-label">مصرف از نقد شرکت و حواله</div><div class="kpi-value" id="dailyCashExpenseTotal">0</div><div class="kpi-meta">مجموع پرداخت‌های نقدی امروز</div></article>
+        <article class="kpi-card" style="--card-accent: hsl(var(--chart-3));"><div class="kpi-label">پرداخت مستقیم صراف</div><div class="kpi-value" id="dailySarafExpenseTotal">0</div><div class="kpi-meta">مصرف موتر؛ از صندوق شرکت کسر نمی‌شود</div></article>
+        <article class="kpi-card" style="--card-accent: hsl(var(--chart-1));"><div class="kpi-label">پرداخت مشتری</div><div class="kpi-value" id="dailyCustomerPayments">0</div><div class="kpi-meta">درآمد و کسر از فاکتور</div></article>
+        <article class="kpi-card" style="--card-accent: hsl(var(--chart-3));"><div class="kpi-label">مصرف سرحدی</div><div class="kpi-value" id="dailyBorderTotal">0</div><div class="kpi-meta">از مجموع مصارف روز</div></article>
+        <article class="kpi-card" style="--card-accent: hsl(var(--chart-2));"><div class="kpi-label">پیش‌پرداخت‌های سرحدی</div><div class="kpi-value" id="dailyBorderAdvanceTotal">0</div><div class="kpi-meta">پرداخت نقدی؛ هنوز مصرف نهایی نیست</div></article>
+        <article class="kpi-card" style="--card-accent: hsl(var(--chart-2));"><div class="kpi-label">برگشت پیش‌پرداخت</div><div class="kpi-value" id="dailyBorderAdvanceReturns">0</div><div class="kpi-meta">پول برگشتی به صندوق</div></article>
+        <article class="kpi-card" style="--card-accent: hsl(var(--chart-1));"><div class="kpi-label">تسویه شرکا</div><div class="kpi-value" id="dailySettlementTotal">0</div><div class="kpi-meta">پرداخت از صندوق روز</div></article>
+        <article class="kpi-card"><div class="kpi-label">برداشت شخصی شرکا</div><div class="kpi-value" id="dailyPartnerDrawTotal">0</div><div class="kpi-meta">از دخل کم می‌شود؛ مصرف شرکت نیست</div></article>
+        <article class="kpi-card" style="--card-accent: hsl(var(--primary));"><div class="kpi-label">خالص نقدی روز</div><div class="kpi-value" id="dailyCashNet">0</div><div class="kpi-meta">درآمد و برگشت − پرداخت‌ها، پیش‌پرداخت، تسویه و برداشت</div></article>
+      </div>
+
+      <section class="main-workspace partner-ledger-card cash-drawer-section" aria-labelledby="dailyCashDrawerTitle">
+        <div class="table-toolbar">
+          <div>
+            <h3 id="dailyCashDrawerTitle" class="section-heading">موجودی دخل در ختم روز</h3>
+            <p id="dailyCashDrawerDate" class="section-subtitle" aria-live="polite"></p>
+            <p class="section-subtitle">ماندهٔ آغاز از ختم روز قبل انتقال می‌شود. پیش‌پرداخت در روز پرداخت از دخل کم می‌شود؛ تصفیهٔ آن با مصرف واقعی دوباره نقد را کم نمی‌کند.</p>
+            <p class="settings-hint">محاسبه از ثبت‌های موجود شروع می‌شود و پیش از نخستین ثبت، مانده صفر فرض شده است؛ پولی که پیش از شروع دفتر در دخل بوده در این گزارش نیست.</p>
+          </div>
+        </div>
+        <div class="daily-cash-drawer-grid">
+          <article class="dashboard-finance-card" aria-labelledby="dailyCashDrawerAfnTitle">
+            <div class="dashboard-finance-card-heading"><h3 id="dailyCashDrawerAfnTitle">افغانی · AFN</h3></div>
+            <strong class="cash-drawer-closing"><span id="dailyCashDrawerAfnClosing">0</span><small>موجودی ختم روز</small></strong>
+            <dl class="cash-drawer-breakdown">
+              <div><dt>ماندهٔ آغاز روز</dt><dd id="dailyCashDrawerAfnOpening">0</dd></div>
+              <div><dt>دریافت امروز</dt><dd id="dailyCashDrawerAfnInflows">0</dd></div>
+              <div><dt>پرداخت امروز</dt><dd id="dailyCashDrawerAfnOutflows">0</dd></div>
+            </dl>
+          </article>
+          <article class="dashboard-finance-card" aria-labelledby="dailyCashDrawerUsdTitle">
+            <div class="dashboard-finance-card-heading"><h3 id="dailyCashDrawerUsdTitle">دالر · USD</h3></div>
+            <strong class="cash-drawer-closing"><span id="dailyCashDrawerUsdClosing">0</span><small>موجودی ختم روز</small></strong>
+            <dl class="cash-drawer-breakdown">
+              <div><dt>ماندهٔ آغاز روز</dt><dd id="dailyCashDrawerUsdOpening">0</dd></div>
+              <div><dt>دریافت امروز</dt><dd id="dailyCashDrawerUsdInflows">0</dd></div>
+              <div><dt>پرداخت امروز</dt><dd id="dailyCashDrawerUsdOutflows">0</dd></div>
+            </dl>
+          </article>
+        </div>
+      </section>
+
+      <section class="main-workspace partner-ledger-card" aria-labelledby="dailyPeriodReportsTitle">
+        <div class="table-toolbar">
+          <div><h3 id="dailyPeriodReportsTitle" class="section-heading">گزارش هفتگی و ماهانهٔ صندوق</h3>
+          <p class="section-subtitle">هفته از شنبه و ماه بر اساس تقویم هجری خورشیدی؛ دریافت مشتری جزئی از درآمد است، نه مبلغی اضافه بر آن.</p></div>
+        </div>
+        <div class="table-container">
+            <table class="records-table" data-mobile-cards><thead><tr><th>بازه</th><th>درآمد</th><th>دریافت مشتری</th><th>کل مصارف</th><th>پرداخت نقدی شرکت/حواله</th><th>پرداخت صراف</th><th>مصرف سرحدی</th><th>پیش‌پرداخت سرحدی</th><th>برگشت پیش‌پرداخت</th><th>تسویه شرکا</th><th>برداشت شخصی شرکا</th><th>خالص نقدی</th></tr></thead><tbody id="dailyPeriodReportsBody"></tbody></table>
+        </div>
+      </section>
+
+      <section id="remittanceCashPeriodReports" class="main-workspace partner-ledger-card" aria-labelledby="remittanceCashPeriodReportsTitle">
+        <div class="table-toolbar">
+          <div>
+            <h3 id="remittanceCashPeriodReportsTitle" class="section-heading">گزارش بازه‌ای حواله و مصرف سرحدی</h3>
+            <p class="section-subtitle">دریافت، کسر واقعی صراف، مصرف سرحدی و برداشت شخصیِ پرداخت‌شده از هر حواله بر پایهٔ تاریخ شمسی گزارش می‌شود. برداشت شریک هزینهٔ شرکت نیست. ماندهٔ قابل‌خرج، وضعیت فعلی هر حواله است و در جمع دوره شمرده نمی‌شود.</p>
+            <p id="remittanceCashPeriodLabel" class="section-subtitle" aria-live="polite"></p>
+          </div>
+          <button id="btnPrintRemittanceCashReport" class="btn btn-secondary btn-sm" type="button">
+            چاپ گزارش حواله
+          </button>
+          <div class="partner-date-range remittance-cash-period-controls">
+            <label class="form-group">
+              <span class="form-label">از تاریخ شمسی</span>
+              <input id="remittanceCashPeriodStart" class="form-input" data-shamsi-field="jalali" required>
+            </label>
+            <label class="form-group">
+              <span class="form-label">تا تاریخ شمسی</span>
+              <input id="remittanceCashPeriodEnd" class="form-input" data-shamsi-field="jalali" required>
+            </label>
+            <button id="btnApplyRemittanceCashPeriod" class="btn btn-secondary btn-sm" type="button">نمایش بازه</button>
+          </div>
+          <div class="partner-date-range remittance-cash-period-controls" aria-label="بازه‌های ذخیره‌شده">
+            <label class="form-group">
+              <span class="form-label">بازهٔ ذخیره‌شده</span>
+              <select id="remittanceCashSavedPeriodSelect" class="form-select">
+                <option value="">انتخاب بازه</option>
+              </select>
+            </label>
+            <label class="form-group">
+              <span class="form-label">نام بازه</span>
+              <input id="remittanceCashSavedPeriodName" class="form-input" maxlength="80" autocomplete="off" placeholder="مثلاً تسویهٔ ماهانه">
+            </label>
+            <button id="btnSaveRemittanceCashPeriod" class="btn btn-secondary btn-sm" type="button">ذخیرهٔ بازه</button>
+            <button id="btnRenameRemittanceCashPeriod" class="btn btn-secondary btn-sm" type="button" disabled>تغییر نام</button>
+            <button id="btnDeleteRemittanceCashPeriod" class="btn btn-destructive btn-sm" type="button" disabled>حذف بازه</button>
+          </div>
+        </div>
+        <p id="remittanceCashPeriodError" class="form-hint" role="alert" hidden></p>
+        <div class="table-container">
+          <table class="records-table" data-mobile-cards>
+            <thead><tr><th>حواله</th><th>دریافت واقعی در دوره</th><th>وضعیت ثبت دریافت</th><th>کسر صراف در دوره</th><th>مصرف سرحدی از حواله در دوره</th><th>برداشت شریک از حواله در دوره</th><th>نقد فعلی قابل‌خرج</th></tr></thead>
+            <tbody id="remittanceCashPeriodReportsBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="partner-ledger-card daily-share-workspace" aria-labelledby="dailyShareTitle">
+        <div class="table-toolbar">
+          <div>
+            <h3 id="dailyShareTitle" class="section-heading">سهم پرداخت‌نشدهٔ شرکا</h3>
+            <p class="section-subtitle">سهم از مفاد منهای تسویه و برداشت شخصی؛ برداشتِ پیش از حساب از سهم آیندهٔ همان شریک کسر می‌شود.</p>
+          </div>
+        </div>
+        <div id="dailyPartnerBalances" class="partner-kpi-grid daily-partner-balances"></div>
+      </section>
+
+      <section class="main-workspace partner-ledger-card" aria-labelledby="dailyTransactionTitle">
+        <div class="table-toolbar">
+          <div>
+            <h3 id="dailyTransactionTitle" class="section-heading">ثبت درآمد، مصرف یا تسویه</h3>
+            <p class="section-subtitle">پیش‌پرداخت از دخل در روز پرداخت کم می‌شود؛ هنگام تصفیه، مصرف واقعی را به همان پیش‌پرداخت پیوند کنید تا نه دوباره از دخل کم شود و نه از سهم موتر بیش از یک‌بار کسر گردد.</p>
+          </div>
+        </div>
+        <form id="dailyTransactionForm" class="partner-transaction-form">
+          <input type="hidden" id="dailyTransactionId">
+          <label class="form-group">
+            <span class="form-label">نوع تراکنش</span>
+            <select id="dailyTransactionType" class="form-select">
+              <option value="income">درآمد</option>
+              <option value="customer_payment">دریافت از مشتری</option>
+              <option value="expense">مصرف</option>
+              <option value="border_advance">پیش‌پرداخت مصرف سرحدی</option>
+              <option value="border_advance_return">برگشت ماندهٔ پیش‌پرداخت</option>
+              <option value="partner_settlement">تسویه شریک</option>
+              <option value="partner_draw">برداشت شخصی شریک</option>
+            </select>
+          </label>
+          <label id="dailyAdvanceRecipientGroup" class="form-group" hidden>
+            <span class="form-label">گیرندهٔ پیش‌پرداخت</span>
+            <input id="dailyAdvanceRecipient" class="form-input" maxlength="160" placeholder="نام شخص یا مسئول">
+          </label>
+          <div id="dailyAdvanceLinkGroup" class="form-group" hidden>
+            <label id="dailyAdvanceLinkLabel" class="form-label" for="dailyAdvanceTransactionId">پیش‌پرداخت مربوط</label>
+            <select id="dailyAdvanceTransactionId" class="form-select">
+              <option value="">پیش‌پرداخت را انتخاب کنید</option>
+            </select>
+            <p id="dailyAdvanceBalanceHint" class="form-hint"></p>
+          </div>
+          <label id="dailyCategoryGroup" class="form-group">
+            <span class="form-label">نوع مصرف</span>
+            <select id="dailyTransactionCategory" class="form-select">
+              <option value="border_consumption">مصرف سرحدی</option>
+              <option value="other_expense">مصارف دیگر</option>
+            </select>
+          </label>
+          <label id="dailyTransactionPartnerGroup" class="form-group" hidden>
+            <span class="form-label">شریک</span>
+            <select id="dailyTransactionPartner" class="form-select"></select>
+          </label>
+          <label id="dailyTransactionInvoiceGroup" class="form-group" hidden>
+            <span class="form-label">فاکتور مشتری</span>
+            <select id="dailyCustomerInvoiceId" class="form-select" required></select>
+          </label>
+          <div id="dailySettlementVehiclesGroup" class="form-group daily-settlement-vehicles" hidden>
+            <span class="form-label">موترهای شامل این تسویه</span>
+            <p class="form-hint">پرداخت متناسب با سهم باقی‌ماندهٔ موترهای انتخاب‌شده تقسیم می‌شود؛ در دفتر یک تسویهٔ مشترک با تفکیک مبلغ هر موتر ثبت خواهد شد.</p>
+            <div id="dailySettlementVehicleOptions" class="settlement-vehicle-options" role="group" aria-label="انتخاب موترهای تسویه"></div>
+          </div>
+          <label class="form-group">
+            <span class="form-label">موتر مرتبط (اختیاری)</span>
+            <select id="dailyTransactionVehicleId" class="form-select">
+              <option value="">بدون پیوند به موتر</option>
+            </select>
+          </label>
+          <label id="dailyPaymentSourceGroup" class="form-group" hidden>
+            <span class="form-label">مصرف از کدام پول پرداخت شد؟</span>
+            <select id="dailyPaymentSource" class="form-select">
+              <option value="company_cash">صندوق شرکت</option>
+              <option value="remittance_cash">ماندهٔ نقدی حوالهٔ دریافت‌شده</option>
+              <option value="saraf_deduction">پرداخت مستقیم صراف / کسر از حواله</option>
+              <option value="border_advance">از پیش‌پرداخت سرحدی</option>
+            </select>
+          </label>
+          <div id="dailyFundingRemittanceGroup" class="form-group" hidden>
+            <label id="dailyFundingRemittanceLabel" class="form-label" for="dailyFundingRemittanceId">حوالهٔ مرتبط</label>
+            <select id="dailyFundingRemittanceId" class="form-select">
+              <option value="">حواله را انتخاب کنید</option>
+            </select>
+            <p id="dailyFundingRemittanceHint" class="form-hint">اگر حواله یا صراف مرتبط است، حواله را انتخاب کنید؛ موتر باید از همان حواله باشد.</p>
+          </div>
+          <label class="form-group">
+            <span class="form-label">مبلغ</span>
+            <input id="dailyTransactionAmount" class="form-input" type="number" inputmode="decimal" min="0.01" step="any" required>
+          </label>
+          <label class="form-group">
+            <span class="form-label">تاریخ</span>
+            <input id="dailyTransactionDate" class="form-input" type="date" data-shamsi-field="iso" required>
+          </label>
+          <label class="form-group partner-description-field">
+            <span class="form-label">شرح</span>
+            <input id="dailyTransactionDescription" class="form-input" maxlength="300" placeholder="توضیح کوتاه">
+          </label>
+          <button id="dailySaveButton" type="submit" class="btn btn-primary">ثبت تراکنش</button>
+          <button id="dailyCancelEdit" type="button" class="btn btn-secondary" hidden>لغو ویرایش</button>
+          <p id="dailyPartnerHint" class="form-hint" hidden></p>
+          <p id="dailyPartnerDrawHint" class="form-hint" hidden></p>
+          <p id="dailyInvoiceHint" class="form-hint" hidden></p>
+        </form>
+      </section>
+
+      <section class="main-workspace partner-ledger-card" aria-labelledby="dailyHistoryTitle">
+        <div class="table-toolbar">
+          <div>
+            <h3 id="dailyHistoryTitle" class="section-heading">تاریخچه دفتر روزانه</h3>
+            <p class="section-subtitle">درآمد، مصارف، منبع حواله، موتر مرتبط و تسویه‌های روز انتخاب‌شده.</p>
+          </div>
+        </div>
+        <div class="table-container">
+          <table class="records-table" data-mobile-cards>
+            <thead><tr><th>تاریخ</th><th>نوع</th><th>دسته / شریک</th><th>موتر مرتبط</th><th>منبع پرداخت</th><th>حوالهٔ مرتبط</th><th>شرح</th><th>مبلغ</th><th>ارز</th><th class="action-cell" scope="col">عملیات</th></tr></thead>
+            <tbody id="dailyTransactionsBody"></tbody>
+          </table>
+          <div id="dailyTransactionsEmpty" class="empty-state" hidden>
+            <h3 class="empty-state-title">برای این روز تراکنشی ثبت نشده است</h3>
+            <p class="empty-state-desc">از فرم بالا درآمد، مصرف یا تسویه شریک را ثبت کنید.</p>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <main id="borderView" class="partner-account-view" data-app-view="border" hidden>
+      <div class="table-toolbar partner-account-header">
+        <div>
+          <h2 class="section-heading">مصارف سرحدی</h2>
+          <p class="section-subtitle">ثبت‌ها همان دفتر روزانه‌اند. مصرف واقعیِ موتر پیوندشده یک‌بار از مفاد کم می‌شود؛ حوالهٔ منبع را هم انتخاب کنید تا از ماندهٔ همان حواله کم شود.</p>
+        </div>
+        <div class="daily-header-actions">
+          <label class="form-group" for="borderExpenseFilterDate">
+            <span class="form-label">فیلتر تاریخ</span>
+            <input id="borderExpenseFilterDate" class="form-input" type="date" data-shamsi-field="iso">
+          </label>
+          <button type="button" id="btnClearBorderExpenseFilter" class="btn btn-secondary">نمایش همه تاریخ‌ها</button>
+          <a class="btn btn-secondary" href="./index.html?view=daily">دفتر روزانه</a>
+        </div>
+      </div>
+      <div class="ledger-drilldown-filters" aria-label="فیلتر مصارف سرحدی">
+        <label class="form-group"><span class="form-label">ارز</span><select id="borderExpenseCurrencyFilter" class="form-select"><option value="AFN" selected>افغانی · AFN</option><option value="USD">دالر · USD</option></select></label>
+        <label class="form-group"><span class="form-label">موتر</span><select id="borderExpenseVehicleFilter" class="form-select"><option value="">همه موترها</option></select></label>
+        <label class="form-group"><span class="form-label">حواله</span><select id="borderExpenseRemittanceFilter" class="form-select"><option value="">همه حواله‌ها</option></select></label>
+      </div>
+
+      <div class="partner-kpi-grid daily-summary-grid">
+        <article class="kpi-card" style="--card-accent: hsl(var(--primary));">
+          <div class="kpi-label">تعداد ثبت‌های نمایش‌داده‌شده</div>
+          <div class="kpi-value" id="borderExpenseCount">0</div>
+          <div class="kpi-meta">فقط مصرف‌های دستهٔ سرحدی</div>
+        </article>
+        <article class="kpi-card" style="--card-accent: hsl(var(--destructive));">
+          <div class="kpi-label">مجموع مصرف سرحدی</div>
+          <div class="kpi-value" id="borderExpenseTotal">0</div>
+          <div class="kpi-meta">بخشی از مجموع مصارف دفتر روزانه</div>
+        </article>
+      </div>
+
+      <section class="main-workspace partner-ledger-card" aria-labelledby="borderAdvancesTitle">
+        <div class="table-toolbar">
+          <div>
+            <h3 id="borderAdvancesTitle" class="section-heading">حساب پیش‌پرداخت مصرف سرحدی</h3>
+            <p class="section-subtitle">پیش‌پرداخت از نقد خارج می‌شود؛ فقط مصرف واقعیِ تصفیه‌شده از مفاد کم می‌شود. برگشت پول مانده نیز جدا ثبت می‌گردد.</p>
+          </div>
+          <button type="button" id="btnNewBorderAdvance" class="btn btn-primary">ثبت پیش‌پرداخت</button>
+        </div>
+        <div class="partner-kpi-grid daily-summary-grid">
+          <article class="kpi-card" style="--card-accent: hsl(var(--primary));">
+            <div class="kpi-label">ماندهٔ پیش‌پرداخت‌های باز</div>
+            <div class="kpi-value" id="borderAdvanceOutstanding">0</div>
+            <div class="kpi-meta">افغانی</div>
+          </article>
+          <article class="kpi-card" style="--card-accent: hsl(var(--chart-2));">
+            <div class="kpi-label">پیش‌پرداخت‌های باز</div>
+            <div class="kpi-value" id="borderAdvanceOpenCount">0</div>
+            <div class="kpi-meta">شامل مبلغ مصرف‌نشده و تصفیه‌نشده</div>
+          </article>
+        </div>
+        <div class="table-container">
+          <table class="records-table" data-mobile-cards>
+            <thead><tr><th>تاریخ</th><th>گیرنده</th><th>موتر</th><th>منبع پرداخت</th><th>مبلغ پیش‌پرداخت</th><th>مصرف واقعی</th><th>برگشت</th><th>مانده</th><th>همگام‌سازی</th><th class="action-cell" scope="col">عملیات</th></tr></thead>
+            <tbody id="borderAdvancesBody"></tbody>
+          </table>
+          <div id="borderAdvancesEmpty" class="empty-state" hidden>
+            <h3 class="empty-state-title">پیش‌پرداخت سرحدی ثبت نشده است</h3>
+            <p class="empty-state-desc">پیش‌پرداخت‌های سرحدی را این‌جا جدا ثبت و بعداً با مصرف واقعی یا برگشت پول تصفیه کنید.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="main-workspace partner-ledger-card" aria-labelledby="borderExpenseFormTitle">
+        <div class="table-toolbar">
+          <div>
+            <h3 id="borderExpenseFormTitle" class="section-heading">ثبت مصرف سرحدی</h3>
+            <p class="section-subtitle">برای مصارف مربوط به یک موتر، از فرم همان موتر استفاده کنید تا مفادش جدا درست بماند.</p>
+          </div>
+        </div>
+        <form id="borderExpenseForm" class="partner-transaction-form">
+          <input type="hidden" id="borderExpenseId">
+          <label class="form-group">
+            <span class="form-label">مبلغ</span>
+            <input id="borderExpenseAmount" class="form-input" type="number" inputmode="decimal" min="0.01" max="999999999999.99" step="any" required>
+          </label>
+          <label class="form-group">
+            <span class="form-label">تاریخ</span>
+            <input id="borderExpenseDate" class="form-input" type="date" data-shamsi-field="iso" required>
+          </label>
+          <label class="form-group">
+            <span class="form-label">موتر مرتبط (اختیاری)</span>
+            <select id="borderExpenseVehicleId" class="form-select">
+              <option value="">بدون پیوند به موتر</option>
+            </select>
+          </label>
+          <label class="form-group">
+            <span class="form-label">مصرف از کدام پول پرداخت شد؟</span>
+            <select id="borderExpensePaymentSource" class="form-select">
+              <option value="company_cash">صندوق شرکت</option>
+              <option value="remittance_cash">ماندهٔ نقدی حوالهٔ دریافت‌شده</option>
+              <option value="saraf_deduction">پرداخت مستقیم صراف / کسر از حواله</option>
+              <option value="border_advance">پیش‌پرداخت مصرف سرحدی</option>
+            </select>
+          </label>
+          <div id="borderExpenseFundingGroup" class="form-group" hidden>
+            <label class="form-label" for="borderExpenseFundingRemittanceId">حوالهٔ مرتبط</label>
+            <select id="borderExpenseFundingRemittanceId" class="form-select">
+              <option value="">حواله را انتخاب کنید</option>
+            </select>
+            <p id="borderExpenseFundingHint" class="form-hint">حوالهٔ مرتبط را انتخاب کنید.</p>
+          </div>
+          <div id="borderExpenseAdvanceGroup" class="form-group" hidden>
+            <label class="form-label" for="borderExpenseAdvanceId">پیش‌پرداخت مربوط</label>
+            <select id="borderExpenseAdvanceId" class="form-select">
+              <option value="">پیش‌پرداخت را انتخاب کنید</option>
+            </select>
+            <p id="borderExpenseAdvanceHint" class="form-hint"></p>
+          </div>
+          <label class="form-group partner-description-field">
+            <span class="form-label">شرح</span>
+            <input id="borderExpenseDescription" class="form-input" maxlength="300" placeholder="توضیح کوتاه">
+          </label>
+          <button id="borderExpenseSaveButton" type="submit" class="btn btn-primary" data-permission="write">ثبت مصرف سرحدی</button>
+          <button id="borderExpenseCancelEdit" type="button" class="btn btn-secondary" data-permission="write" hidden>لغو ویرایش</button>
+        </form>
+      </section>
+
+      <section class="main-workspace partner-ledger-card" aria-labelledby="borderExpensesTitle">
+        <div class="table-toolbar">
+          <div>
+            <h3 id="borderExpensesTitle" class="section-heading">تاریخچه مصارف سرحدی</h3>
+            <p class="section-subtitle">مصرف سرحدی یک‌بار در مفاد موتر حساب می‌شود؛ منبع پرداخت جدا نشان می‌دهد پول از صندوق، نقد حواله یا صراف بوده است.</p>
+          </div>
+        </div>
+        <div class="table-container">
+          <table class="records-table" data-mobile-cards>
+            <thead><tr><th>تاریخ</th><th>موتر مرتبط</th><th>منبع پرداخت</th><th>حوالهٔ مرتبط</th><th>شرح</th><th>مبلغ</th><th>ارز</th><th>وضعیت همگام‌سازی</th><th class="action-cell" scope="col">عملیات</th></tr></thead>
+            <tbody id="borderExpensesBody"></tbody>
+          </table>
+          <div id="borderExpensesEmpty" class="empty-state" hidden>
+            <h3 class="empty-state-title">مصرف سرحدی ثبت نشده است</h3>
+            <p class="empty-state-desc">از فرم بالا ثبت کنید یا فیلتر تاریخ را پاک کنید تا همهٔ روزها نمایش داده شوند.</p>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <main id="customersView" class="partner-account-view customer-accounts-view" data-app-view="customers" hidden>
+      <div class="table-toolbar partner-account-header">
+        <div>
+          <h2 class="section-heading">حساب مشتریان و فاکتورها</h2>
+          <p class="section-subtitle">فاکتورها مستقل از کمیسیون موتر ثبت می‌شوند؛ پرداخت هر فاکتور هم‌زمان در دفتر درآمد روزانه می‌آید.</p>
+        </div>
+        <div class="daily-header-actions">
+          <label class="form-group" for="customerSearchInput">
+            <span class="form-label">جستجوی مشتری</span>
+            <input id="customerSearchInput" class="form-input" type="search" placeholder="نام مشتری یا نمبر فاکتور">
+          </label>
+          <button type="button" id="btnBackFromCustomers" class="btn btn-secondary">بازگشت به داشبورد</button>
+        </div>
+      </div>
+
+      <div class="partner-kpi-grid customer-summary-grid">
+        <article class="kpi-card" style="--card-accent: hsl(var(--primary));"><div class="kpi-label">مجموع فاکتورها</div><div class="kpi-value" id="customerKpiInvoiced">0</div><div class="kpi-meta">فاکتورهای ثبت‌شده</div></article>
+        <article class="kpi-card" style="--card-accent: hsl(var(--chart-2));"><div class="kpi-label">پرداخت مشتریان</div><div class="kpi-value" id="customerKpiPaid">0</div><div class="kpi-meta">از طریق دفتر روزانه</div></article>
+        <article class="kpi-card" style="--card-accent: hsl(var(--destructive));"><div class="kpi-label">باقی‌مانده مشتریان</div><div class="kpi-value" id="customerKpiOutstanding">0</div><div class="kpi-meta">فاکتورهای باز</div></article>
+      </div>
+
+      <section class="main-workspace partner-ledger-card" aria-labelledby="customerInvoiceFormTitle">
+        <div class="table-toolbar">
+          <div>
+            <h3 id="customerInvoiceFormTitle" class="section-heading">ثبت فاکتور مشتری</h3>
+            <p class="section-subtitle">فاکتور را مستقل از عاید موتر بسازید؛ پیوند موتر اختیاری است.</p>
+          </div>
+        </div>
+        <form id="customerInvoiceForm" class="partner-transaction-form">
+          <input type="hidden" id="customerInvoiceId">
+          <label class="form-group"><span class="form-label">نام مشتری</span><input id="customerInvoiceName" class="form-input" maxlength="160" required></label>
+          <label class="form-group"><span class="form-label">نمبر فاکتور</span><input id="customerInvoiceNumber" class="form-input" maxlength="80" required></label>
+          <label class="form-group"><span class="form-label">موتر مرتبط، اختیاری</span><select id="customerVehicleId" class="form-select"><option value="">بدون موتر</option></select></label>
+          <label class="form-group"><span class="form-label">تاریخ فاکتور</span><input id="customerInvoiceDate" class="form-input" type="date" data-shamsi-field="iso" required></label>
+          <label class="form-group"><span class="form-label">تاریخ سررسید، اختیاری</span><input id="customerInvoiceDueDate" class="form-input" type="date" data-shamsi-field="iso"></label>
+          <label class="form-group"><span class="form-label">مبلغ فاکتور</span><input id="customerInvoiceAmount" class="form-input" type="number" inputmode="decimal" min="0.01" step="any" required></label>
+          <label class="form-group partner-description-field"><span class="form-label">شرح</span><input id="customerInvoiceDescription" class="form-input" maxlength="300" placeholder="توضیح کوتاه"></label>
+          <button id="btnSaveCustomerInvoice" type="submit" class="btn btn-primary">ثبت فاکتور</button>
+          <button id="btnCancelCustomerEdit" type="button" class="btn btn-secondary" hidden>لغو ویرایش</button>
+        </form>
+      </section>
+
+      <section class="main-workspace partner-ledger-card" aria-labelledby="customerBalancesTitle">
+        <div class="table-toolbar"><div><h3 id="customerBalancesTitle" class="section-heading">مانده حساب مشتریان</h3><p class="section-subtitle">فاکتورها منهای دریافت‌های ثبت‌شده.</p></div></div>
+        <div class="table-container">
+          <table class="records-table" data-mobile-cards><thead><tr><th>مشتری</th><th>تعداد فاکتور</th><th>مجموع فاکتور</th><th>پرداخت‌شده</th><th>مانده</th></tr></thead><tbody id="customerBalancesBody"></tbody></table>
+          <div id="customerBalancesEmpty" class="empty-state" hidden><h3 class="empty-state-title">فاکتوری ثبت نشده است</h3><p class="empty-state-desc">برای شروع یک فاکتور جدید ثبت کنید.</p></div>
+        </div>
+      </section>
+
+      <section class="main-workspace partner-ledger-card" aria-labelledby="customerVehicleBalancesTitle">
+        <div class="table-toolbar"><div><h3 id="customerVehicleBalancesTitle" class="section-heading">باقی‌ماندهٔ فاکتورها به تفکیک موتر</h3><p class="section-subtitle">فاکتورهای بدون موتر در حساب کلی مشتری باقی می‌مانند.</p></div></div>
+        <div class="table-container">
+          <table class="records-table" data-mobile-cards><thead><tr><th>پلاک موتر</th><th>مشتری</th><th>مجموع فاکتور</th><th>پرداخت‌شده</th><th>مانده</th></tr></thead><tbody id="customerVehicleBalancesBody"></tbody></table>
+          <div id="customerVehicleBalancesEmpty" class="empty-state" hidden><h3 class="empty-state-title">فاکتور مرتبط با موتر وجود ندارد</h3><p class="empty-state-desc">هنگام ثبت فاکتور می‌توانید موتر مرتبط را انتخاب کنید.</p></div>
+        </div>
+      </section>
+
+      <section class="main-workspace partner-ledger-card" aria-labelledby="customerInvoicesTitle">
+        <div class="table-toolbar"><div><h3 id="customerInvoicesTitle" class="section-heading">فهرست فاکتورها</h3><p class="section-subtitle">پرداخت‌ها در دفتر روزانه ثبت می‌شوند و در این فهرست از مانده کم می‌گردند.</p></div></div>
+        <div class="table-container">
+          <table class="records-table" data-mobile-cards><thead><tr><th>نمبر فاکتور</th><th>مشتری</th><th>موتر</th><th>تاریخ</th><th>سررسید</th><th>مبلغ</th><th>پرداخت‌شده</th><th>مانده</th><th class="action-cell" scope="col">عملیات</th></tr></thead><tbody id="customerInvoicesBody"></tbody></table>
+          <div id="customerInvoicesEmpty" class="empty-state" hidden><h3 class="empty-state-title">فاکتوری ثبت نشده است</h3><p class="empty-state-desc">از فرم بالا فاکتور مشتری را ثبت کنید.</p></div>
+        </div>
+      </section>
+    </main>
+
+    <main id="trackingView" class="partner-account-view clearance-tracking-view" data-app-view="tracking" hidden>
+      <div id="clearanceTrackingRoot"></div>
+    </main>
+
+    <main id="historyView" class="partner-account-view history-view" data-app-view="history" hidden>
+      <div class="table-toolbar partner-account-header">
+        <div>
+          <h2 id="historyTitle" class="section-heading">تاریخچه تغییرات تراکنش‌ها</h2>
+          <p class="section-subtitle">هر ثبت، ویرایش، حذف، ورود اکسل و بازیابی پشتیبان با زمان، کاربر و منبع تغییر در این فهرست می‌آید. این صفحه فقط برای بررسی است و چیزی را تغییر نمی‌دهد.</p>
+        </div>
+        <div class="daily-header-actions">
+          <label class="form-group history-search" for="historySearchInput">
+            <span class="form-label">جستجو در تاریخچه</span>
+            <input id="historySearchInput" class="form-input" type="search" placeholder="کاربر، عملیات، پلاک، فاکتور یا شرح">
+          </label>
+          <a class="btn btn-secondary" href="./index.html">بازگشت به داشبورد</a>
+        </div>
+      </div>
+      <section class="main-workspace partner-ledger-card" aria-labelledby="historyTitle">
+        <p id="historyStatus" class="history-status" role="status" aria-live="polite">در حال بارگذاری تاریخچه...</p>
+        <div class="table-container">
+          <table class="records-table history-table" data-mobile-cards>
+            <thead><tr><th>زمان</th><th>کاربر</th><th>نوع عملیات</th><th>بخش / رکورد</th><th>خلاصه</th><th>منبع</th></tr></thead>
+            <tbody id="historyBody"></tbody>
+          </table>
+          <div id="historyEmpty" class="empty-state" hidden>
+            <h3 class="empty-state-title">تغییری برای نمایش وجود ندارد</h3>
+            <p class="empty-state-desc">پس از ثبت یا ویرایش تراکنش‌ها، سابقه‌ی تغییرات اینجا نمایش داده می‌شود. اگر جستجو کرده‌اید، عبارت را کوتاه‌تر کنید.</p>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <main id="guideView" class="partner-account-view guide-view" data-app-view="guide" hidden>
+      <div class="table-toolbar partner-account-header">
+        <div>
+          <h2 class="section-heading">راهنمای استفاده برای تیم حسابداری</h2>
+          <p class="section-subtitle">قواعد اصلی ثبت؛ اگر این قواعد رعایت شود، پول نقد، مفاد موتر و سهم شرکا با هم مخلوط نمی‌شوند.</p>
+        </div>
+        <a class="btn btn-secondary" href="./index.html">بازگشت به داشبورد</a>
+      </div>
+      <nav class="guide-toc" aria-label="فهرست راهنما">
+        <a href="#guideVehicle">1. موتر و کانتینر</a>
+        <a href="#guideInvoice">2. فاکتور و دریافت مشتری</a>
+        <a href="#guideDaily">3. دفتر روزانه</a>
+        <a href="#guidePartners">4. سهم و تسویه شرکا</a>
+        <a href="#guideLedgers">5. غفران و جان محمد</a>
+        <a href="#guideReports">6. گزارش و خروجی</a>
+        <a href="#guideBackup">7. پشتیبان و دسترسی</a>
+      </nav>
+      <div class="guide-grid">
+        <article id="guideVehicle" class="guide-card">
+          <span class="guide-num">1</span>
+          <h3>مراحل ترخیص موتر و کانتینر</h3>
+          <ol>
+            <li>با «ثبت موتر جدید» پلاک، کانتینر، مشتری و تاریخ پیش‌ورودی را وارد کنید.</li>
+            <li>با رسیدن به سرحد، ورود به گمرک و ترخیص، تاریخ همان مرحله را پر کنید؛ مرحله خودکار تغییر می‌کند.</li>
+            <li>کمیسیون، پول جواز، بقایای درایور و مصارف همان موتر را فقط در فرم موتر ثبت کنید.</li>
+            <li>وقتی حواله رسید، موتر را به حواله وصل کنید. <a href="./remittances.html">صفحه حواله‌ها</a></li>
+          </ol>
+        </article>
+        <article id="guideInvoice" class="guide-card">
+          <span class="guide-num">2</span>
+          <h3>فاکتور مشتری و دریافت پول</h3>
+          <p>فاکتور در <a href="./index.html?view=customers">حساب مشتریان</a> ساخته می‌شود و خودش درآمد نقدی نیست؛ فقط طلب از مشتری است.</p>
+          <p>وقتی مشتری پول داد، در <a href="./index.html?view=daily">دفتر روزانه</a> نوع «دریافت از مشتری» را انتخاب و فاکتور را مشخص کنید. همین یک ثبت هم مانده فاکتور را کم می‌کند و هم <strong>فقط یک بار</strong> در درآمد نقدی روز حساب می‌شود.</p>
+          <p class="guide-warn">همان پول را دوباره به عنوان «درآمد» عادی ثبت نکنید.</p>
+        </article>
+        <article id="guideDaily" class="guide-card">
+          <span class="guide-num">3</span>
+          <h3>دفتر روزانه مستقل است</h3>
+          <p>مصرف روزانهٔ بدون پیوند به موتر، مفاد موتر را تغییر نمی‌دهد؛ مصرف پیوندشده به موتر فقط یک‌بار از مفاد همان موتر کم می‌شود.</p>
+          <p>اگر منبع پرداخت را حواله انتخاب کنید، مصرف از ماندهٔ نقدی همان حواله هم کم می‌شود؛ این پیوند مصرف را دوباره ثبت نمی‌کند.</p>
+        </article>
+        <article id="guidePartners" class="guide-card">
+          <span class="guide-num">4</span>
+          <h3>سهم ثابت و تسویه شرکا</h3>
+          <div class="guide-shares"><span>غفران <b>52٪</b></span><span>شریک دوم <b>42٪</b></span><span>شریک سوم <b>6٪</b></span></div>
+          <p>پرداخت به شریک با نوع «تسویه شریک» ثبت می‌شود؛ از سهم پرداخت‌نشده همان شریک کم می‌شود و <strong>مصرف شرکت نیست</strong>.</p>
+          <p>پرداخت‌هایی که قبلاً بیرون از برنامه انجام شده، باید با تاریخ واقعی خودشان در دفتر روزانه ثبت شوند تا مانده سهم درست شود.</p>
+        </article>
+        <article id="guideLedgers" class="guide-card">
+          <span class="guide-num">5</span>
+          <h3>حساب شخصی غفران و دفتر جان محمد صراف</h3>
+          <p><a href="./index.html?view=ghofran">حساب شخصی غفران</a> جدا ثبت می‌شود؛ در بالای صفحه فقط مجموع افغانیِ ماندهٔ شخصی و سهم پرداخت‌نشدهٔ 52٪ شرکت نمایش داده می‌شود. ثبت‌های شخصی، سهم شرکت و <a href="./partners.html">تسویهٔ سهم شرکا</a> در دفترهای جدا باقی می‌مانند؛ دالر هم جداست.</p>
+          <p><a href="./saraf.html">دفتر جان محمد صراف</a> فقط قرض (پیش‌پرداخت) و بازپرداخت از حواله را نگه می‌دارد. خود مصرف را در فرم موتر ثبت کنید؛ قرض به تنهایی مصرف نیست.</p>
+        </article>
+        <article id="guideReports" class="guide-card">
+          <span class="guide-num">6</span>
+          <h3>گزارش هفته‌وار و ماهوار</h3>
+          <p>در گزارش شرکا بازه «هفته جاری»، «ماه جاری» یا بازه دلخواه را انتخاب کنید.</p>
+          <p>برای PDF دکمه «چاپ / ذخیره PDF» را بزنید و در پنجره چاپ مرورگر گزینه Save as PDF را انتخاب کنید. برای اکسل از «خروجی اکسل» استفاده کنید.</p>
+        </article>
+        <article id="guideBackup" class="guide-card guide-card-wide">
+          <span class="guide-num">7</span>
+          <h3>پشتیبان، بازیابی و دسترسی‌ها</h3>
+          <ul>
+            <li>از تنظیمات، فایل پشتیبان JSON بگیرید و جای امن نگه دارید.</li>
+            <li>بازیابی فقط برای مدیر است؛ اطلاعات موجود پاک نمی‌شود. اول پیش‌نمایش ادغام نشان داده می‌شود و بعد از تأیید، فقط موارد تازه اضافه می‌شوند.</li>
+            <li>فقط کاربران مورد اعتماد نقش دریافت کنند. ورود اکسل و بازیابی به نقش مجاز نیاز دارد.</li>
+            <li>دکمه «همگام‌سازی با سرور» در داشبورد اطلاعات را دستی با سرور هماهنگ می‌کند؛ وضعیت اتصال در نشان بالای صفحه دیده می‌شود.</li>
+            <li>کار بدون اینترنت: فقط وقتی ممکن است که قبلاً روی همین دستگاه یک بار آنلاین وارد شده باشید و برنامه ذخیره شده باشد. ثبت‌های محلی در انتظار، بعد از وصل شدن دوباره و تأیید ورود به سرور فرستاده می‌شوند. حافظه مرورگر را پاک نکنید و پشتیبان بگیرید؛ دسترسی آفلاین همیشه تضمین‌شده نیست.</li>
+            <li>در موبایل، جدول‌های عریض را به چپ و راست بکشید تا همه ستون‌های مبلغ و دکمه‌های عملیات دیده شوند. فهرست بخش‌ها زیر سربرگ نیز افقی کشیده می‌شود.</li>
+            <li>تغییرات پایگاه داده (SQL migration) را فقط مالک سیستم، بعد از گرفتن پشتیبان و به شکل امن اجرا کند.</li>
+          </ul>
+        </article>
+      </div>
+    </main>
+  </div>
+
+  <!-- Record Edit / Create Modal -->
+  <div id="recordModal" class="modal-overlay">
+    <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="recordModalTitle">
+      <div class="modal-header">
+        <h3 id="recordModalTitle" class="modal-title">ثبت موتر جدید</h3>
+        <button type="button" id="btnCloseRecordModal" class="modal-close" aria-label="بستن">&times;</button>
+      </div>
+      <div class="modal-body">
+        <form id="recordForm" class="form-grid">
+          <input type="hidden" id="recordId">
+
+          <!-- Core Information -->
+          <div class="form-section-title">مشخصات اصلی و مشتری</div>
+
+          <div class="form-group">
+            <label class="form-label" for="inpPlateNumber">شماره موتر (پلاک) *</label>
+            <input type="text" id="inpPlateNumber" class="form-input" required placeholder="مثال: 12345 کابل">
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="inpContainerNumber">شماره کانتینر / Container Number</label>
+            <input type="text" id="inpContainerNumber" class="form-input" placeholder="مثال: MSKU4587963">
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="inpCustomerName">اسم مشتری / شرکت *</label>
+            <input type="text" id="inpCustomerName" class="form-input" required placeholder="مثال: شرکت تجارتی آریا">
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="inpPreEntryDate">تاریخ پیش‌ورودی (شمسی)</label>
+            <input type="text" id="inpPreEntryDate" class="form-input" placeholder="1404/01/15" data-shamsi-field="jalali" required>
+          </div>
+
+          <div class="form-group col-span-2">
+            <label class="form-label" for="inpRemittanceId">حواله</label>
+            <div class="inline-form-actions">
+              <select id="inpRemittanceId" class="form-select">
+                <option value="">بدون حواله</option>
+              </select>
+              <button type="button" id="btnCreateRemittanceFromTruck" class="btn btn-secondary btn-sm">ایجاد حواله جدید</button>
+            </div>
+          </div>
+
+          <!-- Workflow & Stage Dates -->
+          <div class="form-section-title">مراحل گردش کار و تاریخ‌ها</div>
+
+          <div class="form-group">
+            <label class="form-label" for="inpBorderDate">تاریخ سرحد</label>
+            <input type="text" id="inpBorderDate" class="form-input date-trigger" placeholder="1404/01/18" data-shamsi-field="jalali">
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="inpCustomsEntryDate">تاریخ ورود به گمرک</label>
+            <input type="text" id="inpCustomsEntryDate" class="form-input date-trigger" placeholder="1404/01/20" data-shamsi-field="jalali">
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="inpClearanceDate">تاریخ ترخیص</label>
+            <input type="text" id="inpClearanceDate" class="form-input date-trigger" placeholder="1404/01/22" data-shamsi-field="jalali">
+          </div>
+
+          <!-- Revenue / Incomes -->
+          <div class="form-section-title">درآمدها و حواله (ورودی مالی)</div>
+
+          <div class="form-group">
+            <label class="form-label" for="inpTruckCommission">کمیسیون موتر</label>
+            <input type="number" id="inpTruckCommission" class="form-input num-calc" inputmode="decimal" step="any" value="0">
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="inpLicenseFee">پول جواز</label>
+            <input type="number" id="inpLicenseFee" class="form-input num-calc" inputmode="decimal" step="any" value="0">
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="inpDriverBalance">بقایای درایور</label>
+            <input type="number" id="inpDriverBalance" class="form-input num-calc" inputmode="decimal" step="any" value="0">
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="inpLoadingCost">کرایه و بارگیری</label>
+            <input type="number" id="inpLoadingCost" class="form-input num-calc" inputmode="decimal" step="any" value="0">
+          </div>
+
+          <!-- Expenses -->
+          <div class="form-section-title">مصارف گمرکی و اداری</div>
+
+          <div class="form-group">
+            <label class="form-label" for="inpBorderExpense">مصرف سرحد</label>
+            <input type="number" id="inpBorderExpense" class="form-input num-calc" inputmode="decimal" step="any" value="0">
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="inpStaffExpense">مصرف پرسنل / کارمندان</label>
+            <input type="number" id="inpStaffExpense" class="form-input num-calc" inputmode="decimal" step="any" value="0">
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="inpUnloadingExpense">تخلیه و بارگیری / جر</label>
+            <input type="number" id="inpUnloadingExpense" class="form-input num-calc" inputmode="decimal" step="any" value="0">
+          </div>
+
+          <!-- Calculation Live Preview -->
+          <div class="calc-preview-box">
+            <div class="calc-preview-item">
+              <div class="calc-preview-label">مجموع حواله:</div>
+              <div id="prevRemittance" class="calc-preview-val">0</div>
+            </div>
+            <div class="calc-preview-item">
+              <div class="calc-preview-label">مجموع مصارف:</div>
+              <div id="prevExpenses" class="calc-preview-val">0</div>
+            </div>
+            <div class="calc-preview-item">
+              <div class="calc-preview-label">مفاد خالص:</div>
+              <div id="prevProfit" class="calc-preview-val">0</div>
+            </div>
+            <div class="calc-preview-item">
+              <div class="calc-preview-label">مرحله خودکار:</div>
+              <div id="prevStage" class="calc-preview-val calc-preview-stage">پیش‌ورودی</div>
+            </div>
+          </div>
+
+          <div class="form-group col-span-2">
+            <label class="form-label" for="inpNotes">یادداشت و ملاحظات</label>
+            <textarea id="inpNotes" class="form-textarea" rows="2" placeholder="توضیحات اضافی..."></textarea>
+          </div>
+        </form>
+      </div>
+      <div class="modal-footer">
+        <button type="button" id="btnCancelRecord" class="btn btn-secondary">انصراف</button>
+        <button type="button" id="btnSaveRecord" class="btn btn-primary">ذخیره اطلاعات</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Remittance create/edit modal -->
+  <div id="remittanceModal" class="modal-overlay">
+    <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="remittanceModalTitle">
+      <div class="modal-header">
+        <h3 id="remittanceModalTitle" class="modal-title">ثبت حواله جدید</h3>
+        <button type="button" id="btnCloseRemittanceModal" class="modal-close" aria-label="بستن">&times;</button>
+      </div>
+      <div class="modal-body">
+        <form id="remittanceForm" class="form-grid">
+          <input type="hidden" id="remittanceId">
+          <div class="form-group">
+            <label class="form-label" for="remittanceNumber">شماره حواله *</label>
+            <input class="form-input" id="remittanceNumber" required maxlength="120">
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="remittanceDate">تاریخ حواله</label>
+            <input class="form-input" id="remittanceDate" placeholder="1404/01/25" data-shamsi-field="jalali" required>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="remittanceSender">فرستنده</label>
+            <input class="form-input" id="remittanceSender" maxlength="200">
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="remittanceReceiver">گیرنده</label>
+            <input class="form-input" id="remittanceReceiver" maxlength="200">
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="remittanceAmount">مجموع مبلغ حواله (خودکار)</label>
+            <input class="form-input" id="remittanceAmount" type="number" step="any" min="0" value="0" readonly aria-readonly="true">
+          </div>
+          <div class="form-group col-span-2">
+            <label class="form-label" for="remittanceNotes">یادداشت</label>
+            <textarea class="form-textarea" id="remittanceNotes" rows="2"></textarea>
+          </div>
+        </form>
+      </div>
+      <div class="modal-footer">
+        <button type="button" id="btnCancelRemittance" class="btn btn-secondary">انصراف</button>
+        <button type="button" id="btnSaveRemittance" class="btn btn-primary">ذخیره حواله</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings & Account Modal -->
+  <div id="settingsModal" class="modal-overlay">
+    <div class="modal-content modal-content-narrow" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle" tabindex="-1">
+      <div class="modal-header">
+        <h3 id="settingsModalTitle" class="modal-title">تنظیمات و همگام‌سازی با Supabase</h3>
+        <button type="button" id="btnCloseSettingsModal" class="modal-close" aria-label="بستن">&times;</button>
+      </div>
+      <div class="modal-body">
+        <form id="settingsForm" class="form-grid">
+          <div class="form-section-title col-span-2">تقسیم ثابت مفاد خالص</div>
+
+          <div class="form-group">
+            <label class="form-label" for="inpPartnerShare1">غفران (52٪)</label>
+            <input type="number" id="inpPartnerShare1" class="form-input" value="52" readonly>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="inpPartnerShare2">شریک دوم (42٪)</label>
+            <input type="number" id="inpPartnerShare2" class="form-input" value="42" readonly>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="inpPartnerShare3">شریک سوم (6٪)</label>
+            <input type="number" id="inpPartnerShare3" class="form-input" value="6" readonly>
+          </div>
+
+          <div class="col-span-2 form-hint">
+            سهم شرکا ثابت است و مجموع آن‌ها 100٪ می‌باشد.
+          </div>
+
+          <div class="form-section-title col-span-2">نقش و دسترسی</div>
+          <div class="settings-note col-span-2">
+            نقش شما: <span id="roleStatusText" class="settings-strong">نامشخص</span>
+            <p id="rolePolicyHint" class="settings-hint">ورود اکسل و بازیابی پشتیبان فقط برای نقش‌های مجاز فعال است.</p>
+          </div>
+
+          <div class="form-section-title col-span-2">پشتیبان و بازیابی</div>
+          <div class="settings-backup col-span-2">
+            <button type="button" id="btnBackupExport" class="btn btn-secondary">دریافت فایل پشتیبان</button>
+            <button type="button" id="btnBackupRestore" class="btn btn-secondary" data-permission="restore">بازیابی با پیش‌نمایش ادغام</button>
+            <input type="file" id="backupFileInput" accept="application/json,.json" hidden>
+            <p id="backupStatusText" class="settings-hint" role="status" aria-live="polite">بازیابی اطلاعات موجود را پاک نمی‌کند؛ قبل از ادغام پیش‌نمایش نشان داده می‌شود.</p>
+            <label id="backupRestoreRecoveryOption" class="form-label" hidden>
+              <input type="checkbox" id="backupRestorePendingDeletes" data-permission="restore">
+              بازیابی از پشتیبان کمپیوتر و لغو حذف‌های معطل همهٔ بخش‌های این گوشی
+              <span class="settings-hint">فقط با پشتیبان تازه و محفوظ انتخاب کنید. پس از تأیید، همهٔ درخواست‌های حذف معطل این گوشی لغو می‌شوند؛ هیچ داده‌ای از سرور حذف نمی‌شود.</span>
+            </label>
+            <section id="backupPreviewDetails" class="backup-preview-details" aria-labelledby="backupPreviewTitle" hidden>
+              <h4 id="backupPreviewTitle">پیش‌نمایش پرداخت‌های شریک</h4>
+              <div id="backupPreviewPayouts" class="backup-preview-payouts"></div>
+              <div id="backupPreviewActions" class="backup-preview-actions" hidden>
+                <button type="button" id="backupRestoreCancel" class="btn btn-secondary">لغو بازگردانی</button>
+                <button type="button" id="backupRestoreConfirm" class="btn btn-primary">تأیید و ادغام</button>
+              </div>
+            </section>
+          </div>
+
+          <div class="form-section-title col-span-2">کار بدون اینترنت</div>
+          <div class="settings-note col-span-2">
+            <p id="offlineStatusText" class="settings-hint" role="status" aria-live="polite">در حال بررسی آمادگی برنامه برای کار آفلاین...</p>
+            <p class="settings-hint">کار آفلاین فقط پس از یک بار ورود آنلاین و ذخیره برنامه روی همین دستگاه ممکن است. ثبت‌های محلی بعد از اتصال دوباره و تأیید ورود فرستاده می‌شوند. حافظه مرورگر را پاک نکنید و پشتیبان بگیرید.</p>
+          </div>
+
+          <div class="form-section-title col-span-2">همگام‌سازی</div>
+          <div class="settings-note col-span-2">
+            <button type="button" id="btnSyncNowSettings" data-sync-now class="btn btn-secondary">همگام‌سازی با سرور</button>
+          </div>
+
+          <div id="brokenLinkRepairPanel" class="settings-note col-span-2" hidden>
+            <strong>پیوندهای معطلِ تأییدشده</strong>
+            <p id="brokenLinkRepairSummary" class="settings-hint"></p>
+            <p class="settings-hint">پیش از اصلاح، از بخش «پشتیبان و بازیابی» بالا فایل پشتیبان تازه بگیرید. برنامه نبودن موتر، حواله یا فاکتور را از سرور بررسی می‌کند. برای هر شناسه، مورد موجود را انتخاب و تغییر را تأیید کنید تا پیوند حفظ شود؛ جداکردن پیوند فقط برای موتر و حواله‌ای است که در سرور پیدا نمی‌شوند. مبلغ، تاریخ و شرح ثبت‌های مالی تغییر نمی‌کند.</p>
+            <label class="form-label">
+              <input type="checkbox" id="brokenLinkRepairBackupConfirmed">
+              پشتیبان تازه را دریافت و در جای امن ذخیره کردم.
+            </label>
+            <div id="brokenVehicleRelinkList" class="broken-vehicle-relink-list"></div>
+            <button type="button" id="btnUnlinkApprovedBrokenLinks" class="btn btn-destructive" data-permission="write" disabled>
+              جداکردن پیوندهای مستقیمِ ناموجود
+            </button>
+          </div>
+
+          <div id="authStatusBox" class="col-span-2 settings-note">
+            وضعیت حساب: <span id="authStatusText" class="settings-strong">وارد نشده (آفلاین)</span>
+          </div>
+        </form>
+      </div>
+      <div class="modal-footer">
+        <button id="btnSignOut" data-logout class="btn btn-secondary modal-footer-start">خروج از حساب</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification Container -->
+  <section id="partnerStatementPrint" class="partner-statement-print" hidden aria-live="polite"></section>
+  <div id="toastContainer" class="toast-container" role="status" aria-live="polite"></div>
+
+  <!-- Main JavaScript App -->
+  <script type="module" src="./app.js"></script>
+  <script type="module" src="./mobile-table-cards.js"></script>
+  <script type="module" src="./mobile-navigation.js"></script>
+  <script type="module" src="./shamsi-calendar.js"></script>
+  <script type="module" src="./shamsi-date-fields.js"></script>
+  <script type="module" src="./offline-shell.js"></script>
+</body>
+</html>

@@ -1,0 +1,328 @@
+openapi: 3.1.0
+info:
+  # Do not change the title, if the title changes, the import paths will be broken
+  title: Api
+  version: 0.1.0
+  description: API specification
+servers:
+  - url: /api
+    description: Base API path
+tags:
+  - name: health
+    description: Health operations
+  - name: clearance
+    description: Customs clearance case management
+  - name: tracking
+    description: Public, read-only shipment tracking
+paths:
+  /healthz:
+    get:
+      operationId: healthCheck
+      tags: [health]
+      summary: Health check
+      description: Returns server health status
+      security: []
+      responses:
+        "200":
+          description: Healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthStatus"
+  /clearance/cases:
+    get:
+      operationId: listClearanceCases
+      tags: [clearance]
+      summary: List clearance cases
+      parameters:
+        - in: query
+          name: search
+          schema: { type: string }
+        - in: query
+          name: status
+          schema: { $ref: "#/components/schemas/ClearanceStatus" }
+        - in: query
+          name: includeArchived
+          schema: { type: boolean, default: false }
+      responses:
+        "200":
+          description: Cases matching the filters
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/ClearanceCase" }
+    post:
+      operationId: createClearanceCase
+      tags: [clearance]
+      summary: Create a clearance case
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ClearanceCaseInput" }
+      responses:
+        "201":
+          description: Created case
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ClearanceCase" }
+  /clearance/cases/{caseId}:
+    get:
+      operationId: getClearanceCase
+      tags: [clearance]
+      summary: Get a clearance case
+      parameters:
+        - in: path
+          name: caseId
+          required: true
+          schema: { type: string, minLength: 1 }
+      responses:
+        "200":
+          description: Case details
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ClearanceCase" }
+        "404": { description: Case not found }
+    patch:
+      operationId: updateClearanceCase
+      tags: [clearance]
+      summary: Update a clearance case
+      parameters:
+        - in: path
+          name: caseId
+          required: true
+          schema: { type: string, minLength: 1 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ClearanceCaseUpdate" }
+      responses:
+        "200":
+          description: Updated case
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ClearanceCase" }
+        "404": { description: Case not found }
+  /clearance/cases/{caseId}/archive:
+    post:
+      operationId: archiveClearanceCase
+      tags: [clearance]
+      summary: Archive a case without deleting its history
+      parameters:
+        - in: path
+          name: caseId
+          required: true
+          schema: { type: string, minLength: 1 }
+      responses:
+        "200":
+          description: Archived case
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ClearanceCase" }
+        "404": { description: Case not found }
+  /clearance/dashboard:
+    get:
+      operationId: getClearanceDashboard
+      tags: [clearance]
+      summary: Get dashboard totals and action queue
+      responses:
+        "200":
+          description: Dashboard summary
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ClearanceDashboard" }
+  /clearance/activity:
+    get:
+      operationId: listClearanceActivity
+      tags: [clearance]
+      summary: Get recent case activity
+      parameters:
+        - in: query
+          name: limit
+          schema: { type: integer, minimum: 1, maximum: 50, default: 12 }
+      responses:
+        "200":
+          description: Recent activity
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/ClearanceActivity" }
+  /clearance/fees:
+    get:
+      operationId: getClearanceFees
+      tags: [clearance]
+      summary: Get fee income and outstanding totals
+      parameters:
+        - in: query
+          name: from
+          schema: { type: string, pattern: "^\\d{4}-\\d{2}-\\d{2}$" }
+        - in: query
+          name: to
+          schema: { type: string, pattern: "^\\d{4}-\\d{2}-\\d{2}$" }
+      responses:
+        "200":
+          description: Fee summary for the selected period
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ClearanceFees" }
+  /public/track/{trackingCode}:
+    get:
+      operationId: getPublicTracking
+      tags: [tracking]
+      summary: Get limited public status for a tracking link
+      security: []
+      parameters:
+        - in: path
+          name: trackingCode
+          required: true
+          schema: { type: string, minLength: 20, maxLength: 80 }
+      responses:
+        "200":
+          description: Public tracking status only; private customer and fee data are excluded
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PublicTracking" }
+        "404": { description: Tracking link not found }
+components:
+  securitySchemes:
+    clerkBearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    HealthStatus:
+      type: object
+      properties:
+        status:
+          type: string
+      required:
+        - status
+    ClearanceStatus:
+      type: string
+      enum: [waiting_documents, in_progress, at_customs, action_required, cleared]
+    FeeStatus:
+      type: string
+      enum: [not_billable, due, paid, waived]
+    ClearanceCase:
+      type: object
+      required:
+        - id
+        - trackingCode
+        - vehiclePlate
+        - customerName
+        - status
+        - missingDocuments
+        - serviceFeeAfn
+        - feeStatus
+        - archived
+        - createdAt
+        - updatedAt
+      properties:
+        id: { type: string, format: uuid }
+        trackingCode: { type: string }
+        vehiclePlate: { type: string }
+        containerNumber: { type: ["string", "null"] }
+        customerName: { type: string }
+        customerPhone: { type: ["string", "null"] }
+        carrierName: { type: ["string", "null"] }
+        status: { $ref: "#/components/schemas/ClearanceStatus" }
+        delayReason: { type: ["string", "null"] }
+        missingDocuments:
+          type: array
+          items: { type: string }
+        nextAction: { type: ["string", "null"] }
+        assignedTo: { type: ["string", "null"] }
+        targetDate: { type: ["string", "null"], pattern: "^\\d{4}-\\d{2}-\\d{2}$" }
+        serviceFeeAfn: { type: ["integer", "null"], minimum: 0 }
+        feeStatus: { $ref: "#/components/schemas/FeeStatus" }
+        clearedAt: { type: ["string", "null"], format: date-time }
+        archived: { type: boolean }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    ClearanceCaseInput:
+      type: object
+      required: [vehiclePlate, customerName]
+      properties:
+        vehiclePlate: { type: string, minLength: 1, maxLength: 40 }
+        containerNumber: { type: ["string", "null"], maxLength: 40 }
+        customerName: { type: string, minLength: 1, maxLength: 140 }
+        customerPhone: { type: ["string", "null"], maxLength: 40 }
+        carrierName: { type: ["string", "null"], maxLength: 140 }
+        status: { $ref: "#/components/schemas/ClearanceStatus" }
+        delayReason: { type: ["string", "null"], maxLength: 400 }
+        missingDocuments:
+          type: array
+          items: { type: string, maxLength: 100 }
+        nextAction: { type: ["string", "null"], maxLength: 400 }
+        assignedTo: { type: ["string", "null"], maxLength: 140 }
+        targetDate: { type: ["string", "null"], pattern: "^\\d{4}-\\d{2}-\\d{2}$" }
+        serviceFeeAfn: { type: ["integer", "null"], minimum: 0 }
+    ClearanceCaseUpdate:
+      type: object
+      minProperties: 1
+      properties:
+        vehiclePlate: { type: string, minLength: 1, maxLength: 40 }
+        containerNumber: { type: ["string", "null"], maxLength: 40 }
+        customerName: { type: string, minLength: 1, maxLength: 140 }
+        customerPhone: { type: ["string", "null"], maxLength: 40 }
+        carrierName: { type: ["string", "null"], maxLength: 140 }
+        status: { $ref: "#/components/schemas/ClearanceStatus" }
+        delayReason: { type: ["string", "null"], maxLength: 400 }
+        missingDocuments:
+          type: array
+          items: { type: string, maxLength: 100 }
+        nextAction: { type: ["string", "null"], maxLength: 400 }
+        assignedTo: { type: ["string", "null"], maxLength: 140 }
+        targetDate: { type: ["string", "null"], pattern: "^\\d{4}-\\d{2}-\\d{2}$" }
+        serviceFeeAfn: { type: ["integer", "null"], minimum: 0 }
+        feeStatus: { $ref: "#/components/schemas/FeeStatus" }
+    ClearanceDashboard:
+      type: object
+      required: [activeCases, awaitingAction, clearedThisMonth, feesCollectedAfn, feesDueAfn, actionQueue]
+      properties:
+        activeCases: { type: integer }
+        awaitingAction: { type: integer }
+        clearedThisMonth: { type: integer }
+        feesCollectedAfn: { type: integer }
+        feesDueAfn: { type: integer }
+        actionQueue:
+          type: array
+          items: { $ref: "#/components/schemas/ClearanceCase" }
+    ClearanceActivity:
+      type: object
+      required: [id, caseId, vehiclePlate, action, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        caseId: { type: string, format: uuid }
+        vehiclePlate: { type: string }
+        action: { type: string }
+        note: { type: ["string", "null"] }
+        createdAt: { type: string, format: date-time }
+    ClearanceFees:
+      type: object
+      required: [from, to, clearedCases, collectedAfn, dueAfn, waivedAfn]
+      properties:
+        from: { type: string, pattern: "^\\d{4}-\\d{2}-\\d{2}$" }
+        to: { type: string, pattern: "^\\d{4}-\\d{2}-\\d{2}$" }
+        clearedCases: { type: integer }
+        collectedAfn: { type: integer }
+        dueAfn: { type: integer }
+        waivedAfn: { type: integer }
+    PublicTracking:
+      type: object
+      required: [vehiclePlate, status, missingDocuments, lastUpdatedAt]
+      properties:
+        vehiclePlate: { type: string }
+        containerNumber: { type: ["string", "null"] }
+        status: { $ref: "#/components/schemas/ClearanceStatus" }
+        missingDocuments:
+          type: array
+          items: { type: string }
+        nextAction: { type: ["string", "null"] }
+        lastUpdatedAt: { type: string, format: date-time }
+security:
+  - clerkBearer: []
+

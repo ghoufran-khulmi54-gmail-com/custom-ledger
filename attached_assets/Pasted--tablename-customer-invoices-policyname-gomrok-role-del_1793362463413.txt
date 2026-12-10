@@ -1,0 +1,170 @@
+[
+  {
+    "tablename": "customer_invoices",
+    "policyname": "gomrok_role_delete",
+    "permissive": "RESTRICTIVE",
+    "cmd": "DELETE"
+  },
+  {
+    "tablename": "customer_invoices",
+    "policyname": "gomrok_role_insert",
+    "permissive": "RESTRICTIVE",
+    "cmd": "INSERT"
+  },
+  {
+    "tablename": "customer_invoices",
+    "policyname": "gomrok_role_read",
+    "permissive": "RESTRICTIVE",
+    "cmd": "SELECT"
+  },
+  {
+    "tablename": "customer_invoices",
+    "policyname": "gomrok_role_update",
+    "permissive": "RESTRICTIVE",
+    "cmd": "UPDATE"
+  },
+  {
+    "tablename": "daily_transactions",
+    "policyname": "gomrok_role_delete",
+    "permissive": "RESTRICTIVE",
+    "cmd": "DELETE"
+  },
+  {
+    "tablename": "daily_transactions",
+    "policyname": "gomrok_role_insert",
+    "permissive": "RESTRICTIVE",
+    "cmd": "INSERT"
+  },
+  {
+    "tablename": "daily_transactions",
+    "policyname": "gomrok_role_read",
+    "permissive": "RESTRICTIVE",
+    "cmd": "SELECT"
+  },
+  {
+    "tablename": "daily_transactions",
+    "policyname": "gomrok_role_update",
+    "permissive": "RESTRICTIVE",
+    "cmd": "UPDATE"
+  },
+  {
+    "tablename": "partner_transactions",
+    "policyname": "gomrok_role_delete",
+    "permissive": "RESTRICTIVE",
+    "cmd": "DELETE"
+  },
+  {
+    "tablename": "partner_transactions",
+    "policyname": "gomrok_role_insert",
+    "permissive": "RESTRICTIVE",
+    "cmd": "INSERT"
+  },
+  {
+    "tablename": "partner_transactions",
+    "policyname": "gomrok_role_read",
+    "permissive": "RESTRICTIVE",
+    "cmd": "SELECT"
+  },
+  {
+    "tablename": "partner_transactions",
+    "policyname": "gomrok_role_update",
+    "permissive": "RESTRICTIVE",
+    "cmd": "UPDATE"
+  },
+  {
+    "tablename": "partners",
+    "policyname": "gomrok_role_delete",
+    "permissive": "RESTRICTIVE",
+    "cmd": "DELETE"
+  },
+  {
+    "tablename": "partners",
+    "policyname": "gomrok_role_insert",
+    "permissive": "RESTRICTIVE",
+    "cmd": "INSERT"
+  },
+  {
+    "tablename": "partners",
+    "policyname": "gomrok_role_read",
+    "permissive": "RESTRICTIVE",
+    "cmd": "SELECT"
+  },
+  {
+    "tablename": "partners",
+    "policyname": "gomrok_role_update",
+    "permissive": "RESTRICTIVE",
+    "cmd": "UPDATE"
+  },
+  {
+    "tablename": "remittances",
+    "policyname": "gomrok_role_delete",
+    "permissive": "RESTRICTIVE",
+    "cmd": "DELETE"
+  },
+  {
+    "tablename": "remittances",
+    "policyname": "gomrok_role_insert",
+    "permissive": "RESTRICTIVE",
+    "cmd": "INSERT"
+  },
+  {
+    "tablename": "remittances",
+    "policyname": "gomrok_role_read",
+    "permissive": "RESTRICTIVE",
+    "cmd": "SELECT"
+  },
+  {
+    "tablename": "remittances",
+    "policyname": "gomrok_role_update",
+    "permissive": "RESTRICTIVE",
+    "cmd": "UPDATE"
+  },
+  {
+    "tablename": "saraf_transactions",
+    "policyname": "gomrok_role_delete",
+    "permissive": "RESTRICTIVE",
+    "cmd": "DELETE"
+  },
+  {
+    "tablename": "saraf_transactions",
+    "policyname": "gomrok_role_insert",
+    "permissive": "RESTRICTIVE",
+    "cmd": "INSERT"
+  },
+  {
+    "tablename": "saraf_transactions",
+    "policyname": "gomrok_role_read",
+    "permissive": "RESTRICTIVE",
+    "cmd": "SELECT"
+  },
+  {
+    "tablename": "saraf_transactions",
+    "policyname": "gomrok_role_update",
+    "permissive": "RESTRICTIVE",
+    "cmd": "UPDATE"
+  },
+  {
+    "tablename": "truck_commissions",
+    "policyname": "gomrok_role_delete",
+    "permissive": "RESTRICTIVE",
+    "cmd": "DELETE"
+  },
+  {
+    "tablename": "truck_commissions",
+    "policyname": "gomrok_role_insert",
+    "permissive": "RESTRICTIVE",
+    "cmd": "INSERT"
+  },
+  {
+    "tablename": "truck_commissions",
+    "policyname": "gomrok_role_read",
+    "permissive": "RESTRICTIVE",
+    "cmd": "SELECT"
+  },
+  {
+    "tablename": "truck_commissions",
+    "policyname": "gomrok_role_update",
+    "permissive": "RESTRICTIVE",
+    "cmd": "UPDATE"
+  }
+]

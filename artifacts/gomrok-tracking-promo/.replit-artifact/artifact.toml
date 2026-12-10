@@ -1,0 +1,29 @@
+kind = "video"
+videoAspectRatio = "16:9"
+previewPath = "/gomrok-tracking-promo/"
+title = "پیگیری گمرک — ویدیوی معرفی"
+description = "A short product film for the customs-clearance tracking workspace."
+version = "1.0.0"
+id = "artifacts/gomrok-tracking-promo"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/gomrok-tracking-promo/" ]
+localPort = 21649
+
+[services.development]
+run = "pnpm --filter @workspace/gomrok-tracking-promo run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/gomrok-tracking-promo", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/gomrok-tracking-promo/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "21649"
+BASE_PATH = "/gomrok-tracking-promo/"

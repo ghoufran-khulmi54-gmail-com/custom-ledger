@@ -1,0 +1,3503 @@
+import { requireAuthorizedUser, signOutAndReturnToLogin } from "./auth.js";
+import { supabase } from "./supabase-client.js";
+import { createExcelService } from "./excel-service.js";
+import {
+  calculateRemittanceSummary,
+  calculateRemittanceTotals,
+  normalizeRemittanceNumber,
+} from "./remittance-domain.js";
+import {
+  calculateRemittanceCashPosition,
+  calculateRemittanceCashPeriodReports,
+} from "./remittance-cash-domain.js";
+import {
+  createSavedDateRange,
+  normalizeSavedDateRanges,
+  removeSavedDateRange,
+  renameSavedDateRange,
+} from "./saved-date-ranges-domain.js";
+import {
+  createRemittanceCashPeriodExcelRows,
+  renderRemittanceCashPeriodReportRows,
+} from './remittance-cash-report.js';
+import {
+  DEFAULT_PARTNERS,
+  buildPartnerReport,
+  createCustomPeriod,
+  filterTransactionsByDateRange,
+  formatReportDate,
+  getCurrentPeriods,
+  parseReportDate,
+  reportDateToISO,
+  summarizePartnerTransactions,
+} from "./partner-domain.js";
+import { serializePartnerStatementCsv } from "./partner-statement-export.js";
+import {
+  calculateSarafLedger,
+  getRemittanceSarafDeduction,
+  getSarafRepaymentLimit,
+} from "./saraf-domain.js";
+import {
+  calculateDailyLedgerSummary,
+  calculatePartnerSettlementBalance,
+  getBorderConsumptionEntries,
+  isPartnerSettlementAllowed,
+} from "./daily-ledger-domain.js";
+import {
+  calculateCustomerAccountSummary,
+  calculateInvoicePaymentSummary,
+  isCustomerPaymentAllowed,
+} from "./customer-domain.js";
+import { createCustomerService } from './customer-service.js';
+import { createAdminService } from './admin-service.js';
+import { hasPermission } from './access-domain.js';
+import {
+  fetchAllRows,
+  markSyncConflict,
+  mergeSyncedRows,
+  normalizeSyncRevision,
+  uploadQueuedRow,
+} from './sync-utils.js';
+import { collectSyncConflicts, createSyncConflictUI } from './sync-conflict-ui.js';
+import { computeVehicleValues, prepareVehicleEdit } from './vehicle-domain.js';
+import { getTodayISO, formatShamsiInput, toEnglishDigits } from './shamsi-calendar-domain.js';
+import { registerOfflineShell } from './offline-shell.js';
+import { getDateFieldController } from './shamsi-date-fields.js';
+import { writeStorageAtomically } from './storage-domain.js';
+
+/**
+ * Gomrok Truck Commission Desk - Core Application
+ * Handles:
+ * - LocalStorage CRUD & Offline first capability
+ * - Excel Workbook Import (.xlsx) matching 'موترها' sheet, headers, ignoring example row, Jalali date preservation
+ * - Duplicate handling (plate_number, pre_entry_date, customer_name, remittance_number updates existing)
+ * - Calculation rules:
+ *   Remittance = truck commission + license fee + driver balance + loading cost
+ *   Total expenses = border expense + staff expense + unloading expense
+ *   Net profit = remittance - direct vehicle expenses - actual linked daily expenses
+ *   Stage derivation based on latest completed date; remittance_date => 'حواله شد'
+ * - Export to 'gomrok-commission-trucks.xlsx'
+ * - Authorized Supabase sync (truck_commissions and remittances tables)
+ * - Service worker registration for PWA offline support
+ */
+
+// Application State
+const state = {
+  records: [],
+  remittances: [],
+  partners: DEFAULT_PARTNERS.map((partner) => ({ ...partner })),
+  partnerTransactions: [],
+  pendingPartnerTransactionDeletes: [],
+  sarafTransactions: [],
+  pendingSarafTransactionDeletes: [],
+  dailyTransactions: [],
+  pendingDailyTransactionDeletes: [],
+  customerInvoices: [],
+  pendingCustomerInvoiceDeletes: [],
+  partnerReportMode: 'month',
+  partnerCustomStart: '',
+  partnerCustomEnd: '',
+  remittanceCashPeriodStart: '',
+  remittanceCashPeriodEnd: '',
+  remittanceCashPeriod: null,
+  remittanceCashSavedPeriods: [],
+  selectedRemittanceCashSavedPeriodId: '',
+  filteredRecords: [],
+  supabaseClient: supabase,
+  user: null,
+  pendingRemittanceDeletes: [],
+  pendingRecordDeletes: [],
+  localAuditEvents: [],
+  syncInFlight: null,
+  restoreInProgress: false,
+  localStorageFailedKeys: new Set(),
+};
+
+// Storage Keys
+const STORAGE_KEYS = {
+  RECORDS: 'gomrok_records',
+  RECORD_DELETES: 'gomrok_record_deletes',
+  REMITTANCES: 'gomrok_remittances',
+  REMITTANCE_DELETES: 'gomrok_remittance_deletes',
+  AUDIT_EVENTS: 'gomrok_audit_events',
+  PARTNERS: 'gomrok_partners',
+  PARTNER_TRANSACTIONS: 'gomrok_partner_transactions',
+  PARTNER_TRANSACTION_DELETES: 'gomrok_partner_transaction_deletes',
+  SARAF_TRANSACTIONS: 'gomrok_saraf_transactions',
+  SARAF_TRANSACTION_DELETES: 'gomrok_saraf_transaction_deletes',
+  DAILY_TRANSACTIONS: 'gomrok_daily_transactions',
+  DAILY_TRANSACTION_DELETES: 'gomrok_daily_transaction_deletes',
+  CUSTOMER_INVOICES: 'gomrok_customer_invoices',
+  CUSTOMER_INVOICE_DELETES: 'gomrok_customer_invoice_deletes',
+  REMITTANCE_CASH_SAVED_PERIODS: 'gomrok_remittance_cash_saved_periods',
+};
+const LOCAL_STORAGE_GROUPS = {
+  records: () => ({
+    [STORAGE_KEYS.RECORDS]: state.records,
+    [STORAGE_KEYS.RECORD_DELETES]: state.pendingRecordDeletes,
+  }),
+  remittances: () => ({
+    [STORAGE_KEYS.REMITTANCES]: state.remittances,
+    [STORAGE_KEYS.REMITTANCE_DELETES]: state.pendingRemittanceDeletes,
+  }),
+  partners: () => ({
+    [STORAGE_KEYS.PARTNERS]: state.partners,
+    [STORAGE_KEYS.PARTNER_TRANSACTIONS]: state.partnerTransactions,
+    [STORAGE_KEYS.PARTNER_TRANSACTION_DELETES]: state.pendingPartnerTransactionDeletes,
+  }),
+  saraf: () => ({
+    [STORAGE_KEYS.SARAF_TRANSACTIONS]: state.sarafTransactions,
+    [STORAGE_KEYS.SARAF_TRANSACTION_DELETES]: state.pendingSarafTransactionDeletes,
+  }),
+  daily: () => ({
+    [STORAGE_KEYS.DAILY_TRANSACTIONS]: state.dailyTransactions,
+    [STORAGE_KEYS.DAILY_TRANSACTION_DELETES]: state.pendingDailyTransactionDeletes,
+  }),
+  customers: () => ({
+    [STORAGE_KEYS.CUSTOMER_INVOICES]: state.customerInvoices,
+    [STORAGE_KEYS.CUSTOMER_INVOICE_DELETES]: state.pendingCustomerInvoiceDeletes,
+  }),
+};
+const STORAGE_STATE_PROPERTIES = {
+  [STORAGE_KEYS.RECORDS]: 'records',
+  [STORAGE_KEYS.RECORD_DELETES]: 'pendingRecordDeletes',
+  [STORAGE_KEYS.REMITTANCES]: 'remittances',
+  [STORAGE_KEYS.REMITTANCE_DELETES]: 'pendingRemittanceDeletes',
+  [STORAGE_KEYS.AUDIT_EVENTS]: 'localAuditEvents',
+  [STORAGE_KEYS.PARTNERS]: 'partners',
+  [STORAGE_KEYS.PARTNER_TRANSACTIONS]: 'partnerTransactions',
+  [STORAGE_KEYS.PARTNER_TRANSACTION_DELETES]: 'pendingPartnerTransactionDeletes',
+  [STORAGE_KEYS.SARAF_TRANSACTIONS]: 'sarafTransactions',
+  [STORAGE_KEYS.SARAF_TRANSACTION_DELETES]: 'pendingSarafTransactionDeletes',
+  [STORAGE_KEYS.DAILY_TRANSACTIONS]: 'dailyTransactions',
+  [STORAGE_KEYS.DAILY_TRANSACTION_DELETES]: 'pendingDailyTransactionDeletes',
+  [STORAGE_KEYS.CUSTOMER_INVOICES]: 'customerInvoices',
+  [STORAGE_KEYS.CUSTOMER_INVOICE_DELETES]: 'pendingCustomerInvoiceDeletes',
+  [STORAGE_KEYS.REMITTANCE_CASH_SAVED_PERIODS]: 'remittanceCashSavedPeriods',
+};
+const SUPABASE_TABLE = 'truck_commissions';
+const REMITTANCES_TABLE = 'remittances';
+const PARTNERS_TABLE = 'partners';
+const PARTNER_TRANSACTIONS_TABLE = 'partner_transactions';
+const SARAF_TRANSACTIONS_TABLE = 'saraf_transactions';
+const DAILY_TRANSACTIONS_TABLE = 'daily_transactions';
+const CUSTOMER_INVOICES_TABLE = 'customer_invoices';
+const VERSIONED_SYNC_TABLES = [
+  SUPABASE_TABLE,
+  REMITTANCES_TABLE,
+  CUSTOMER_INVOICES_TABLE,
+  DAILY_TRANSACTIONS_TABLE,
+  PARTNER_TRANSACTIONS_TABLE,
+  SARAF_TRANSACTIONS_TABLE,
+];
+const SYNC_CONFLICT_TABLES = {
+  records: { table: SUPABASE_TABLE, save: saveLocalRecords },
+  remittances: { table: REMITTANCES_TABLE, save: saveLocalRemittances },
+  customerInvoices: { table: CUSTOMER_INVOICES_TABLE, save: saveLocalCustomerData },
+  dailyTransactions: { table: DAILY_TRANSACTIONS_TABLE, save: saveLocalDailyData },
+  partnerTransactions: { table: PARTNER_TRANSACTIONS_TABLE, save: saveLocalPartnerData },
+  sarafTransactions: { table: SARAF_TRANSACTIONS_TABLE, save: saveLocalSarafData },
+};
+const PERSONAL_PARTNER_ID = DEFAULT_PARTNERS[0].id;
+const customerService = createCustomerService({
+  state, createLocalId, isUuid, getTodayInputDate, formatNumber, formatReportDate, escapeHtml,
+  saveLocalCustomerData, render, showToast, syncWithSupabase, ensurePermission, recordAudit,
+  setAppView, resetDailyTransactionForm, updateDailyTransactionForm,
+  applyPermissions: () => adminService.applyPermissions(),
+});
+const {
+  renderCustomerAccounts, renderCustomerVehicleOptions, renderDailyInvoiceOptions, updateDailyInvoiceHint,
+  handleCustomerVehicleChange, handleCustomerInvoiceSubmit, handleCustomerInvoiceAction,
+  resetCustomerInvoiceForm, getCustomerInvoiceExcelData,
+} = customerService;
+const excelService = createExcelService({
+  state,
+  createLocalId,
+  computeRecordValues,
+  getRemittanceById,
+  refreshRemittanceTotals,
+  saveLocalRecords,
+  saveLocalRemittances,
+  render,
+  showToast,
+  syncWithSupabase,
+  getPartnerExcelData,
+  getSarafExcelData,
+  getDailyLedgerExcelData,
+  getCustomerInvoiceExcelData,
+  saveLocalSarafData,
+  saveLocalDailyData,
+  saveLocalCustomerData,
+  saveLocalPartnerData,
+  ensurePermission,
+  recordAudit,
+  storageKeys: STORAGE_KEYS,
+  saveAllData,
+});
+const adminService = createAdminService({
+  state, storageKeys: STORAGE_KEYS, render, saveAllData, showToast, syncWithSupabase, escapeHtml, ensurePermission,
+  recomputeRecords: () => { state.records = state.records.map(computeRecordValues); refreshRemittanceTotals(); },
+});
+const syncConflictUI = createSyncConflictUI({
+  getConflicts: () => collectSyncConflicts(state),
+  onResolve: resolveSyncConflict,
+  formatValue: formatSyncConflictValue,
+  showToast,
+});
+syncConflictUI.refresh();
+
+function ensurePermission(permission = 'write') {
+  if (hasPermission(state.user, permission)) return true;
+  showToast('برای این عملیات دسترسی کافی ندارید؛ با مدیر تماس بگیرید.', 'error');
+  return false;
+}
+
+function recordAudit(...args) {
+  adminService.recordAudit(...args);
+}
+
+function saveAllData(extraEntries = {}) {
+  persistLocalData(...Object.keys(LOCAL_STORAGE_GROUPS), extraEntries);
+}
+
+function persistLocalData(...groupsAndExtras) {
+  const entries = Object.assign({}, ...groupsAndExtras.map((item) =>
+    typeof item === 'string' ? LOCAL_STORAGE_GROUPS[item]() : item));
+  try {
+    writeStorageAtomically(localStorage, Object.fromEntries(
+      Object.entries(entries).map(([key, value]) => [key, JSON.stringify(value)])));
+    for (const key of Object.keys(entries)) state.localStorageFailedKeys.delete(key);
+    adminService.scheduleStorageEstimateCheck();
+  } catch (error) {
+    for (const key of Object.keys(entries)) state.localStorageFailedKeys.add(key);
+    for (const key of Object.keys(entries)) {
+      const property = STORAGE_STATE_PROPERTIES[key];
+      const saved = localStorage.getItem(key);
+      if (property) {
+        if (saved == null) {
+          state[property] = property === 'partners' ? DEFAULT_PARTNERS.map((partner) => ({ ...partner })) : [];
+        } else {
+          try { state[property] = JSON.parse(saved); } catch { /* Keep the in-memory value if prior data is malformed. */ }
+        }
+      }
+    }
+    const recoveryMessage = error.storageRollbackError
+      ? 'ذخیره ناموفق بود و بازگردانی کامل نشد؛ داده‌ها را بررسی کنید و صفحه را نبندید. اکنون پشتیبان بگیرید.'
+      : error.storageQuotaExceeded
+        ? 'ذخیره نشد و ثبت در صف ارسال نیست؛ دادهٔ قبلی حفظ شد. پیش از ادامه پشتیبان بگیرید و فضای دستگاه را خالی کنید.'
+        : 'ذخیرهٔ محلی ناموفق بود؛ ثبت در صف ارسال نیست و دادهٔ قبلی حفظ شد. پیش از ادامه پشتیبان بگیرید.';
+    showToast(
+      recoveryMessage,
+      'error',
+      { label: 'دریافت پشتیبان', onClick: () => adminService.downloadBackupAfterStorageFailure() },
+    );
+    throw error;
+  }
+}
+
+function saveRecordsAndRemittances() {
+  persistLocalData('records', 'remittances');
+}
+
+// Initialize only after the shared Supabase Auth guard approves this user.
+async function initializeApp() {
+  const user = await requireAuthorizedUser();
+  if (!user) return;
+  state.user = user;
+  loadLocalRecords();
+  loadLocalRemittances();
+  loadLocalPartnerData();
+  loadLocalSarafData();
+  loadLocalDailyData();
+  loadLocalCustomerData();
+  loadLocalRemittanceCashSavedPeriods();
+  adminService.load();
+  loadSettings();
+  checkSupabaseSession(user);
+  registerServiceWorker();
+  setupEventListeners();
+  adminService.setup();
+  render();
+  await syncWithSupabase();
+  // Other authorized sessions can change shared balances while this tab is open.
+  window.addEventListener('online', () => syncWithSupabase());
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) syncWithSupabase();
+  });
+  setInterval(() => { if (!document.hidden && navigator.onLine) syncWithSupabase(); }, 60000);
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', initializeApp, { once: true });
+} else {
+  initializeApp();
+}
+
+// Register Service Worker
+function registerServiceWorker() {
+  registerOfflineShell();
+}
+
+// Storage Management
+function loadSettings() {
+  const split = getPartnerSplit();
+  document.getElementById('inpPartnerShare1').value = split.p1;
+  document.getElementById('inpPartnerShare2').value = split.p2;
+  document.getElementById('inpPartnerShare3').value = split.p3;
+}
+
+function getPartnerSplit() {
+  return {
+    p1: Number(state.partners.find((partner) => partner.id === PERSONAL_PARTNER_ID)?.share_percent) || 52,
+    p2: Number(state.partners.find((partner) => partner.id === DEFAULT_PARTNERS[1].id)?.share_percent) || 42,
+    p3: Number(state.partners.find((partner) => partner.id === DEFAULT_PARTNERS[2].id)?.share_percent) || 6,
+  };
+}
+
+function loadLocalRecords() {
+  try {
+    const deleted = JSON.parse(localStorage.getItem(STORAGE_KEYS.RECORD_DELETES) || '[]');
+    state.pendingRecordDeletes = Array.isArray(deleted) ? deleted : [];
+    const raw = localStorage.getItem(STORAGE_KEYS.RECORDS);
+    if (raw) {
+      const savedRecords = JSON.parse(raw);
+      state.records = Array.isArray(savedRecords) ? savedRecords.map(migrateStoredRecord) : [];
+      state.records.forEach(record => {
+        if (isBuiltInSampleRecord(record)) record.is_sample_record = true;
+      });
+      saveLocalRecords();
+    } else {
+      // Start clean; records are entered by the team or imported from their workbook.
+      state.records = [];
+      saveLocalRecords();
+    }
+  } catch (e) {
+    console.error('Failed to load records', e);
+    if (e?.localStorageWriteFailure) return;
+    state.records = [];
+  }
+}
+
+function migrateStoredRecord(record) {
+  const legacyDriverHold = Number(record.driver_hold) || 0;
+  const migrated = {
+    ...record,
+    container_number: record.container_number ?? '',
+    license_fee: record.license_fee ?? record.permit_fee ?? 0,
+    driver_balance: record.driver_balance ?? (
+      (Number(record.clearance_amount ?? record.clearance_cost) || 0) +
+      (record.driver_hold_included ? legacyDriverHold : 0)
+    ),
+    unloading_expense: record.unloading_expense ?? record.driver_hold ?? 0,
+  };
+  return computeRecordValues(migrated);
+}
+
+function isBuiltInSampleRecord(record) {
+  return String(record.id || '').startsWith('rec-') &&
+    record.plate_number === '۴۲۸۷۹ کابل' &&
+    record.customer_name === 'شرکت تجارتی پامیر' &&
+    record.pre_entry_date === '۱۴۰۳/۰۷/۱۰' &&
+    record.remittance_number === 'H-1045' &&
+    Number(record.net_profit) === 50500 &&
+    record.notes === 'ترخیص و حواله بدون تاخیر اجرا شد.';
+}
+
+function saveLocalRecords() {
+  persistLocalData('records');
+}
+
+function createLocalId() {
+  return globalThis.crypto?.randomUUID?.() || `local-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function isUuid(value) {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(value || ''));
+}
+
+function getTodayInputDate() {
+  return getTodayISO();
+}
+
+function saveLocalRemittances() {
+  persistLocalData('remittances');
+}
+
+function loadLocalRemittances() {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEYS.REMITTANCES);
+    state.remittances = saved ? JSON.parse(saved) : [];
+    if (!Array.isArray(state.remittances)) state.remittances = [];
+    const deleted = JSON.parse(localStorage.getItem(STORAGE_KEYS.REMITTANCE_DELETES) || '[]');
+    state.pendingRemittanceDeletes = Array.isArray(deleted) ? deleted : [];
+
+    // Upgrade older browser data by grouping cars with the same legacy number.
+    const byNumber = new Map(state.remittances.map((remittance) => [
+      normalizeRemittanceNumber(remittance.remittance_number), remittance,
+    ]));
+    let changed = false;
+    for (const record of state.records) {
+      if (record.remittance_id || !record.remittance_number?.trim()) continue;
+      const key = normalizeRemittanceNumber(record.remittance_number);
+      let remittance = byNumber.get(key);
+      if (!remittance) {
+        remittance = {
+          id: createLocalId(),
+          remittance_number: record.remittance_number.trim(),
+          remittance_date: record.remittance_date || '',
+          sender_name: '',
+          receiver_name: '',
+          total_amount: 0,
+          notes: '',
+          is_sample_record: Boolean(record.is_sample_record),
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        };
+        byNumber.set(key, remittance);
+        state.remittances.push(remittance);
+      }
+      record.remittance_id = remittance.id;
+      record.remittance_number = remittance.remittance_number;
+      record.remittance_date = remittance.remittance_date || record.remittance_date || '';
+      remittance.total_amount = (Number(remittance.total_amount) || 0) + (Number(record.remittance) || 0);
+      changed = true;
+    }
+    refreshRemittanceTotals();
+    if (changed || !saved) {
+      saveRecordsAndRemittances();
+    }
+  } catch (error) {
+    console.error('Failed to load remittances', error);
+    if (error?.localStorageWriteFailure) return;
+    state.remittances = [];
+  }
+}
+
+function loadLocalPartnerData() {
+  try {
+    const savedPartners = JSON.parse(localStorage.getItem(STORAGE_KEYS.PARTNERS) || '[]');
+    state.partners = DEFAULT_PARTNERS.map((partner) => {
+      const saved = Array.isArray(savedPartners) && savedPartners.find((item) => item.id === partner.id);
+      return { ...partner, ...(saved || {}), share_percent: partner.share_percent, name: partner.name };
+    });
+    const savedTransactions = JSON.parse(localStorage.getItem(STORAGE_KEYS.PARTNER_TRANSACTIONS) || '[]');
+    state.partnerTransactions = Array.isArray(savedTransactions) ? savedTransactions : [];
+    const pendingDeletes = JSON.parse(localStorage.getItem(STORAGE_KEYS.PARTNER_TRANSACTION_DELETES) || '[]');
+    state.pendingPartnerTransactionDeletes = Array.isArray(pendingDeletes) ? pendingDeletes : [];
+    saveLocalPartnerData();
+  } catch (error) {
+    console.error('Failed to load partner data', error);
+    if (error?.localStorageWriteFailure) return;
+    state.partners = DEFAULT_PARTNERS.map((partner) => ({ ...partner }));
+    state.partnerTransactions = [];
+    state.pendingPartnerTransactionDeletes = [];
+  }
+}
+
+function saveLocalPartnerData() {
+  persistLocalData('partners');
+}
+
+function loadLocalSarafData() {
+  try {
+    const transactions = JSON.parse(localStorage.getItem(STORAGE_KEYS.SARAF_TRANSACTIONS) || '[]');
+    const pendingDeletes = JSON.parse(localStorage.getItem(STORAGE_KEYS.SARAF_TRANSACTION_DELETES) || '[]');
+    state.sarafTransactions = Array.isArray(transactions) ? transactions : [];
+    state.pendingSarafTransactionDeletes = Array.isArray(pendingDeletes) ? pendingDeletes : [];
+    saveLocalSarafData();
+  } catch (error) {
+    console.error('Failed to load saraf data', error);
+    if (error?.localStorageWriteFailure) return;
+    state.sarafTransactions = [];
+    state.pendingSarafTransactionDeletes = [];
+  }
+}
+
+function saveLocalSarafData() {
+  persistLocalData('saraf');
+}
+
+function loadLocalDailyData() {
+  try {
+    const transactions = JSON.parse(localStorage.getItem(STORAGE_KEYS.DAILY_TRANSACTIONS) || '[]');
+    const pendingDeletes = JSON.parse(localStorage.getItem(STORAGE_KEYS.DAILY_TRANSACTION_DELETES) || '[]');
+    state.dailyTransactions = Array.isArray(transactions) ? transactions : [];
+    state.pendingDailyTransactionDeletes = Array.isArray(pendingDeletes) ? pendingDeletes : [];
+    saveLocalDailyData();
+  } catch (error) {
+    console.error('Failed to load daily ledger data', error);
+    if (error?.localStorageWriteFailure) return;
+    state.dailyTransactions = [];
+    state.pendingDailyTransactionDeletes = [];
+  }
+}
+
+function saveLocalDailyData() {
+  persistLocalData('daily');
+}
+
+function loadLocalCustomerData() {
+  try {
+    const invoices = JSON.parse(localStorage.getItem(STORAGE_KEYS.CUSTOMER_INVOICES) || '[]');
+    const pendingDeletes = JSON.parse(localStorage.getItem(STORAGE_KEYS.CUSTOMER_INVOICE_DELETES) || '[]');
+    state.customerInvoices = Array.isArray(invoices) ? invoices : [];
+    state.pendingCustomerInvoiceDeletes = Array.isArray(pendingDeletes) ? pendingDeletes : [];
+    saveLocalCustomerData();
+  } catch (error) {
+    console.error('Failed to load customer account data', error);
+    if (error?.localStorageWriteFailure) return;
+    state.customerInvoices = [];
+    state.pendingCustomerInvoiceDeletes = [];
+  }
+}
+
+function saveLocalCustomerData() {
+  persistLocalData('customers');
+}
+
+function loadLocalRemittanceCashSavedPeriods() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.REMITTANCE_CASH_SAVED_PERIODS);
+    state.remittanceCashSavedPeriods = normalizeSavedDateRanges(raw ? JSON.parse(raw) : []);
+  } catch (error) {
+    console.error('Failed to load saved remittance cash periods', error);
+    if (error?.localStorageWriteFailure) return;
+    state.remittanceCashSavedPeriods = [];
+  }
+}
+
+// Business Logic Calculations
+function computeRecordValues(data) {
+  return computeVehicleValues(data, getRemittanceById(data.remittance_id));
+}
+
+function getRemittanceById(id) {
+  return state.remittances.find((remittance) => String(remittance.id) === String(id)) || null;
+}
+
+function refreshRemittanceTotals(remittanceIds = state.remittances.map((item) => item.id), { persist = true } = {}) {
+  const targetIds = new Set(remittanceIds.map((id) => String(id)));
+  let changed = false;
+  for (const remittance of state.remittances) {
+    if (!targetIds.has(String(remittance.id))) continue;
+    const total = state.records
+      .filter((record) => String(record.remittance_id) === String(remittance.id))
+      .reduce((sum, record) => sum + (Number(record.remittance) || 0), 0);
+    if (Math.abs((Number(remittance.total_amount) || 0) - total) < 0.005) continue;
+    remittance.total_amount = Number(total.toFixed(2));
+    remittance.updated_at = new Date().toISOString();
+    remittance._pending_sync = true;
+    changed = true;
+  }
+  if (changed && persist) saveLocalRemittances();
+  return changed;
+}
+
+function setAppView(view, updateAddress = true) {
+  const views = ['dashboard', 'remittances', 'partners', 'saraf', 'daily', 'border', 'customers', 'history', 'guide'];
+  if (!views.includes(view)) view = 'dashboard';
+  for (const name of views) document.getElementById(`${name}View`).hidden = name !== view;
+  if (updateAddress) {
+    const url = new URL(location.href);
+    if (view !== 'dashboard') url.searchParams.set('view', view);
+    else url.searchParams.delete('view');
+    history.replaceState({}, '', url);
+  }
+  document.querySelectorAll('.workspace-navigation a').forEach((link) => {
+    const url = new URL(link.href);
+    const route = url.searchParams.get('view') || ({ 'remittances.html': 'remittances', 'partners.html': 'partners', 'saraf.html': 'saraf' }[url.pathname.split('/').pop()] || 'dashboard');
+    if (route === view) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
+  });
+  if (view === 'remittances') renderRemittanceManager();
+  if (view === 'partners') renderPartnerAccount();
+  if (view === 'saraf') renderSarafAccount();
+  if (view === 'daily') renderDailyLedger();
+  if (view === 'border') renderBorderExpenses();
+  if (view === 'customers') renderCustomerAccounts();
+  if (view === 'history') { adminService.renderHistory(); adminService.syncHistory(); }
+  adminService.applyPermissions();
+}
+
+// Setup DOM Event Listeners
+function setupEventListeners() {
+  document.querySelectorAll('.records-table th').forEach((cell) => {
+    if (cell.textContent.trim() === 'عملیات') cell.classList.add('action-cell');
+  });
+  // Search and Filters
+  document.getElementById('searchInput').addEventListener('input', applyFilters);
+  document.getElementById('stageFilter').addEventListener('change', applyFilters);
+
+  // Modals Open/Close
+  document.getElementById('btnNewRecord').addEventListener('click', () => openRecordModal());
+  document.getElementById('btnCloseRecordModal').addEventListener('click', closeRecordModal);
+  document.getElementById('btnCancelRecord').addEventListener('click', closeRecordModal);
+  document.getElementById('btnCreateRemittanceFromTruck').addEventListener('click', () => openRemittanceModal(null, true));
+  document.getElementById('inpRemittanceId').addEventListener('change', updateModalLivePreview);
+  document.getElementById('btnNewRemittance').addEventListener('click', () => openRemittanceModal());
+  document.getElementById('btnCloseRemittanceModal').addEventListener('click', closeRemittanceModal);
+  document.getElementById('btnCancelRemittance').addEventListener('click', closeRemittanceModal);
+  document.getElementById('btnSaveRemittance').addEventListener('click', saveRemittanceFromForm);
+  document.getElementById('remittancesTableBody').addEventListener('click', handleRemittanceTableAction);
+  document.getElementById('recordsTableBody').addEventListener('click', (event) => {
+    const button = event.target.closest('[data-record-action]');
+    if (!button) return;
+    const record = state.records.find((row) => row.id === button.dataset.id);
+    if (!record) return;
+    if (button.dataset.recordAction === 'edit') openRecordModal(record);
+    if (button.dataset.recordAction === 'delete') deleteRecord(record.id);
+  });
+  document.getElementById('btnBackToDashboard').addEventListener('click', () => setAppView('dashboard'));
+  document.getElementById('btnBackFromPartners').addEventListener('click', () => setAppView('dashboard'));
+  document.getElementById('partnerAccountShareBalances').addEventListener('click', (event) => {
+    const button = event.target.closest('[data-settle-partner]');
+    if (button) openPartnerSettlement(button.dataset.settlePartner);
+  });
+  document.getElementById('btnBackFromSaraf').addEventListener('click', () => setAppView('dashboard'));
+  document.getElementById('btnBackFromDaily').addEventListener('click', () => setAppView('dashboard'));
+
+  document.getElementById('btnOpenSettings').addEventListener('click', openSettingsModal);
+  document.getElementById('btnCloseSettingsModal').addEventListener('click', closeSettingsModal);
+
+  // Live Calculation triggers in Record Form
+  const calcInputs = document.querySelectorAll('.num-calc, .date-trigger');
+  calcInputs.forEach(input => {
+    input.addEventListener('input', updateModalLivePreview);
+    input.addEventListener('change', updateModalLivePreview);
+  });
+
+  // Record Form Submit
+  document.getElementById('btnSaveRecord').addEventListener('click', (e) => {
+    e.preventDefault();
+    try {
+      handleSaveRecord();
+    } catch (error) {
+      // persistLocalData already shows the recovery action for storage failures.
+      // Keep the expected quota exception from escaping into the browser error overlay.
+      if (!error?.localStorageWriteFailure) throw error;
+    }
+  });
+
+  // Excel Import / Export
+  const xlsxInput = document.getElementById('xlsxFileInput');
+  document.getElementById('btnImportXlsx').addEventListener('click', () => {
+    if (!ensurePermission('import')) return;
+    xlsxInput.value = null;
+    xlsxInput.click();
+  });
+  xlsxInput.addEventListener('change', excelService.handleExcelImport);
+  document.getElementById('btnExportXlsx').addEventListener('click', handleValidatedExcelExport);
+  document.getElementById('btnApplyRemittanceCashPeriod').addEventListener('click', applyRemittanceCashPeriod);
+  document.getElementById('btnPrintRemittanceCashReport').addEventListener('click', printRemittanceCashPeriodReport);
+  ['remittanceCashPeriodStart', 'remittanceCashPeriodEnd'].forEach((id) => {
+    document.getElementById(id).addEventListener('change', applyRemittanceCashPeriod);
+  });
+  document.getElementById('remittanceCashSavedPeriodSelect').addEventListener('change', handleRemittanceCashSavedPeriodSelect);
+  document.getElementById('btnSaveRemittanceCashPeriod').addEventListener('click', saveRemittanceCashSavedPeriod);
+  document.getElementById('btnRenameRemittanceCashPeriod').addEventListener('click', renameRemittanceCashSavedPeriod);
+  document.getElementById('btnDeleteRemittanceCashPeriod').addEventListener('click', deleteRemittanceCashSavedPeriod);
+
+  document.getElementById('partnerTransactionForm').addEventListener('submit', handlePartnerTransactionSubmit);
+  document.getElementById('partnerTransactionsBody').addEventListener('click', handlePartnerTransactionAction);
+  ['partnerHistoryStart', 'partnerHistoryEnd'].forEach((id) => {
+    const field = document.getElementById(id);
+    field.addEventListener('change', renderPartnerAccount);
+    const controller = getDateFieldController(field);
+    controller?.visible.addEventListener('change', renderPartnerAccount);
+    controller?.visible.addEventListener('input', () => {
+      if (!controller.visible.value || controller.getISO()) renderPartnerAccount();
+    });
+  });
+  document.getElementById('btnClearPartnerHistoryFilter').addEventListener('click', () => {
+    document.getElementById('partnerHistoryStart').value = '';
+    document.getElementById('partnerHistoryEnd').value = '';
+    renderPartnerAccount();
+  });
+  document.getElementById('btnPrintPartnerStatement').addEventListener('click', () => printPartnerStatement('partners'));
+  document.getElementById('btnSavePartnerStatement').addEventListener('click', () => downloadPartnerStatement('partners'));
+  document.getElementById('sarafTransactionForm').addEventListener('submit', handleSarafTransactionSubmit);
+  document.getElementById('sarafTransactionsBody').addEventListener('click', handleSarafTransactionAction);
+  ['sarafHistoryStart', 'sarafHistoryEnd'].forEach((id) => {
+    const field = document.getElementById(id);
+    field.addEventListener('change', renderSarafAccount);
+    const controller = getDateFieldController(field);
+    controller?.visible.addEventListener('change', renderSarafAccount);
+    controller?.visible.addEventListener('input', () => {
+      if (!controller.visible.value || controller.getISO()) renderSarafAccount();
+    });
+  });
+  document.getElementById('btnClearSarafHistoryFilter').addEventListener('click', () => {
+    document.getElementById('sarafHistoryStart').value = '';
+    document.getElementById('sarafHistoryEnd').value = '';
+    renderSarafAccount();
+  });
+  document.getElementById('btnPrintSarafStatement').addEventListener('click', () => printPartnerStatement('saraf'));
+  document.getElementById('btnSaveSarafStatement').addEventListener('click', () => downloadPartnerStatement('saraf'));
+  document.getElementById('sarafTransactionType').addEventListener('change', updateSarafTransactionForm);
+  document.getElementById('sarafAdvanceLinkType').addEventListener('change', updateSarafTransactionForm);
+  document.getElementById('sarafRemittanceId').addEventListener('change', updateSarafRepaymentHint);
+  document.getElementById('dailyTransactionForm').addEventListener('submit', (event) => {
+    try {
+      handleDailyTransactionSubmit(event);
+    } catch (error) {
+      // persistLocalData already shows the recovery action for storage failures.
+      // Keep the expected quota exception from escaping into the browser error overlay.
+      if (!error?.localStorageWriteFailure) throw error;
+    }
+  });
+  document.getElementById('dailyTransactionsBody').addEventListener('click', handleDailyTransactionAction);
+  document.getElementById('dailyTransactionType').addEventListener('change', () => updateDailyTransactionForm());
+  document.getElementById('dailyTransactionPartner').addEventListener('change', updateDailyPartnerHint);
+  document.getElementById('dailyFilterDate').addEventListener('change', renderDailyLedger);
+  document.getElementById('dailyCancelEdit').addEventListener('click', resetDailyTransactionForm);
+  document.getElementById('borderExpenseForm').addEventListener('submit', (event) => {
+    try {
+      handleBorderExpenseSubmit(event);
+    } catch (error) {
+      // persistLocalData already shows the recovery action for storage failures.
+      // Keep the expected quota exception from escaping into the browser error overlay.
+      if (!error?.localStorageWriteFailure) throw error;
+    }
+  });
+  document.getElementById('borderExpensesBody').addEventListener('click', handleBorderExpenseAction);
+  document.getElementById('borderExpenseFilterDate').addEventListener('change', renderBorderExpenses);
+  document.getElementById('borderExpenseFundingRemittanceId').addEventListener('change', updateBorderExpenseFundingHint);
+  document.getElementById('borderExpenseCancelEdit').addEventListener('click', resetBorderExpenseForm);
+  document.getElementById('btnClearBorderExpenseFilter').addEventListener('click', () => {
+    document.getElementById('borderExpenseFilterDate').value = '';
+    renderBorderExpenses();
+  });
+  document.getElementById('customerInvoiceForm').addEventListener('submit', handleCustomerInvoiceSubmit);
+  document.getElementById('customerInvoicesBody').addEventListener('click', handleCustomerInvoiceAction);
+  document.getElementById('customerVehicleId').addEventListener('change', handleCustomerVehicleChange);
+  document.getElementById('dailyCustomerInvoiceId').addEventListener('change', updateDailyInvoiceHint);
+  document.getElementById('customerSearchInput').addEventListener('input', renderCustomerAccounts);
+  document.getElementById('btnCancelCustomerEdit').addEventListener('click', resetCustomerInvoiceForm);
+  document.getElementById('btnBackFromCustomers').addEventListener('click', () => setAppView('dashboard'));
+  ['partnerReportPeriod', 'partnerAccountPeriod'].forEach((id) => {
+    document.getElementById(id).addEventListener('change', handlePartnerPeriodControlChange);
+  });
+  ['partnerReportStart', 'partnerReportEnd', 'partnerAccountStart', 'partnerAccountEnd'].forEach((id) => {
+    document.getElementById(id).addEventListener('change', handlePartnerPeriodControlChange);
+  });
+
+  // Supabase Settings & Auth
+  document.getElementById('btnSignOut').addEventListener('click', (e) => {
+    e.preventDefault();
+    signOutAndReturnToLogin();
+  });
+
+  document.getElementById('btnSyncNow')?.addEventListener('click', () => {
+    syncWithSupabase(true);
+  });
+
+  const initialView = new URLSearchParams(location.search).get('view');
+  setAppView(initialView || 'dashboard', false);
+  document.getElementById('partnerTransactionDate').value = getTodayInputDate();
+  document.getElementById('sarafTransactionDate').value = getTodayInputDate();
+  document.getElementById('dailyTransactionDate').value = getTodayInputDate();
+  document.getElementById('dailyFilterDate').value = getTodayInputDate();
+  document.getElementById('borderExpenseDate').value = getTodayInputDate();
+  updateDailyTransactionForm();
+  renderCustomerVehicleOptions();
+  renderDailyInvoiceOptions();
+  syncPartnerPeriodControls();
+  syncRemittanceCashPeriodControls();
+}
+
+// Live calculation preview in Modal
+function updateModalLivePreview() {
+  const formData = getFormData();
+  const calculated = computeRecordValues(formData);
+
+  document.getElementById('prevRemittance').textContent = formatNumber(calculated.remittance);
+  document.getElementById('prevExpenses').textContent = formatNumber(calculated.total_expenses);
+  document.getElementById('prevProfit').textContent = formatNumber(calculated.net_profit);
+  document.getElementById('prevStage').textContent = calculated.stage;
+}
+
+function getFormData() {
+  const remittance = getRemittanceById(document.getElementById('inpRemittanceId').value);
+  return {
+    id: document.getElementById('recordId').value,
+    plate_number: document.getElementById('inpPlateNumber').value.trim(),
+    container_number: document.getElementById('inpContainerNumber').value.trim(),
+    customer_name: document.getElementById('inpCustomerName').value.trim(),
+    pre_entry_date: document.getElementById('inpPreEntryDate').value.trim(),
+    remittance_id: remittance?.id || null,
+    remittance_number: remittance?.remittance_number || '',
+    border_date: document.getElementById('inpBorderDate').value.trim(),
+    customs_entry_date: document.getElementById('inpCustomsEntryDate').value.trim(),
+    clearance_date: document.getElementById('inpClearanceDate').value.trim(),
+    remittance_date: remittance?.remittance_date || '',
+    truck_commission: document.getElementById('inpTruckCommission').value,
+    license_fee: document.getElementById('inpLicenseFee').value,
+    driver_balance: document.getElementById('inpDriverBalance').value,
+    loading_cost: document.getElementById('inpLoadingCost').value,
+    border_expense: document.getElementById('inpBorderExpense').value,
+    staff_expense: document.getElementById('inpStaffExpense').value,
+    unloading_expense: document.getElementById('inpUnloadingExpense').value,
+    notes: document.getElementById('inpNotes').value.trim()
+  };
+}
+
+function openRecordModal(record = null) {
+  const form = document.getElementById('recordForm');
+  form.reset();
+
+  if (record) {
+    document.getElementById('recordModalTitle').textContent = 'ویرایش موتر: ' + record.plate_number;
+    document.getElementById('recordId').value = record.id;
+    document.getElementById('inpPlateNumber').value = record.plate_number || '';
+    document.getElementById('inpContainerNumber').value = record.container_number || '';
+    document.getElementById('inpCustomerName').value = record.customer_name || '';
+    document.getElementById('inpPreEntryDate').value = record.pre_entry_date || '';
+    document.getElementById('inpRemittanceId').value = record.remittance_id || '';
+    document.getElementById('inpBorderDate').value = record.border_date || '';
+    document.getElementById('inpCustomsEntryDate').value = record.customs_entry_date || '';
+    document.getElementById('inpClearanceDate').value = record.clearance_date || '';
+    document.getElementById('inpTruckCommission').value = record.truck_commission || 0;
+    document.getElementById('inpLicenseFee').value = record.license_fee || 0;
+    document.getElementById('inpDriverBalance').value = record.driver_balance || 0;
+    document.getElementById('inpLoadingCost').value = record.loading_cost || 0;
+    document.getElementById('inpBorderExpense').value = record.border_expense || 0;
+    document.getElementById('inpStaffExpense').value = record.staff_expense || 0;
+    document.getElementById('inpUnloadingExpense').value = record.unloading_expense || 0;
+    document.getElementById('inpNotes').value = record.notes || '';
+  } else {
+    document.getElementById('recordModalTitle').textContent = 'ثبت موتر جدید';
+    document.getElementById('recordId').value = '';
+    document.getElementById('inpRemittanceId').value = '';
+  }
+
+  renderRemittanceOptions();
+  if (record) document.getElementById('inpRemittanceId').value = record.remittance_id || '';
+  updateModalLivePreview();
+  document.getElementById('recordModal').classList.add('open');
+}
+
+function closeRecordModal() {
+  document.getElementById('recordModal').classList.remove('open');
+}
+
+function openSettingsModal() {
+  adminService.applyPermissions();
+  document.getElementById('settingsModal').classList.add('open');
+}
+
+function closeSettingsModal() {
+  document.getElementById('settingsModal').classList.remove('open');
+}
+
+function openRemittanceModal(remittance = null, returnToRecord = false) {
+  state.returnToRecordAfterRemittance = returnToRecord;
+  document.getElementById('remittanceForm').reset();
+  document.getElementById('remittanceModalTitle').textContent = remittance ? 'ویرایش حواله' : 'ثبت حواله جدید';
+  document.getElementById('remittanceId').value = remittance?.id || '';
+  document.getElementById('remittanceNumber').value = remittance?.remittance_number || '';
+  document.getElementById('remittanceDate').value = remittance?.remittance_date || '';
+  document.getElementById('remittanceSender').value = remittance?.sender_name || '';
+  document.getElementById('remittanceReceiver').value = remittance?.receiver_name || '';
+  document.getElementById('remittanceAmount').value = remittance
+    ? calculateRemittanceSummary(remittance, state.records).totalAmount
+    : 0;
+  document.getElementById('remittanceNotes').value = remittance?.notes || '';
+  document.getElementById('remittanceModal').classList.add('open');
+}
+
+function closeRemittanceModal() {
+  document.getElementById('remittanceModal').classList.remove('open');
+}
+
+async function saveRemittanceFromForm() {
+  if (!ensurePermission('write')) return;
+  const id = document.getElementById('remittanceId').value || createLocalId();
+  const remittanceNumber = document.getElementById('remittanceNumber').value.trim();
+  const amountInput = Number(document.getElementById('remittanceAmount').value);
+  if (!remittanceNumber) {
+    showToast('شماره حواله را وارد نمایید.', 'error');
+    return;
+  }
+  if (!Number.isFinite(amountInput) || amountInput < 0) {
+    showToast('مجموع مبلغ باید صفر یا بیشتر باشد.', 'error');
+    return;
+  }
+  const duplicate = state.remittances.find((item) =>
+    item.id !== document.getElementById('remittanceId').value &&
+    normalizeRemittanceNumber(item.remittance_number) === normalizeRemittanceNumber(remittanceNumber));
+  if (duplicate) {
+    showToast('این شماره حواله قبلاً ثبت شده است.', 'error');
+    return;
+  }
+
+  const existing = getRemittanceById(id);
+  const remittance = {
+    ...(existing || {}),
+    id,
+    remittance_number: remittanceNumber,
+    remittance_date: document.getElementById('remittanceDate').value.trim(),
+    sender_name: document.getElementById('remittanceSender').value.trim(),
+    receiver_name: document.getElementById('remittanceReceiver').value.trim(),
+    total_amount: existing ? Number(existing.total_amount) || 0 : 0,
+    notes: document.getElementById('remittanceNotes').value.trim(),
+    created_at: existing?.created_at || new Date().toISOString(),
+    updated_at: new Date().toISOString(),
+    _pending_sync: true,
+  };
+  if (existing) state.remittances = state.remittances.map((item) => item.id === id ? remittance : item);
+  else state.remittances.unshift(remittance);
+  const auditEvent = adminService.createAuditEvent(
+    existing ? 'UPDATE' : 'INSERT', 'remittances', remittance, existing,
+  );
+
+  for (const record of state.records.filter((item) => item.remittance_id === id)) {
+    record.remittance_number = remittance.remittance_number;
+    record.remittance_date = remittance.remittance_date;
+    Object.assign(record, computeRecordValues(record));
+    record._pending_sync = true;
+  }
+  // Keep the remittance, linked vehicle dates, recalculated totals and audit
+  // event in one atomic write so a quota error cannot leave partial state.
+  refreshRemittanceTotals([id], { persist: false });
+  try {
+    persistLocalData('records', 'remittances', {
+      [STORAGE_KEYS.AUDIT_EVENTS]: [...(state.localAuditEvents || []), auditEvent],
+    });
+    state.localAuditEvents = [...(state.localAuditEvents || []), auditEvent];
+    adminService.renderHistory();
+  } catch (error) {
+    render();
+    renderRemittanceOptions();
+    adminService.renderHistory();
+    return;
+  }
+  closeRemittanceModal();
+  render();
+  renderRemittanceOptions();
+
+  try {
+    const synced = await syncWithSupabase();
+    if (!synced) throw new Error('Remittance sync failed');
+  } catch (error) {
+    console.error('Remittance sync failed', error);
+    updateSyncUI(false, 'حواله در حافظه محلی ذخیره شد');
+  }
+  if (state.returnToRecordAfterRemittance) {
+    document.getElementById('inpRemittanceId').value = remittance.id;
+    updateModalLivePreview();
+  } else {
+    showToast(existing ? 'حواله ویرایش شد.' : 'حواله ثبت شد.', 'success');
+  }
+  state.returnToRecordAfterRemittance = false;
+}
+
+async function deleteRemittance(id) {
+  if (!ensurePermission('delete')) return;
+  const remittance = getRemittanceById(id);
+  if (!remittance) return;
+  const linked = state.records.filter((record) => record.remittance_id === id);
+  const linkedRepayments = state.sarafTransactions.filter((item) =>
+    item.transaction_type === 'repayment' && String(item.remittance_id) === String(id));
+  const fundedExpenses = state.dailyTransactions.filter((item) =>
+    String(item.funding_remittance_id || '') === String(id));
+  const warningParts = [];
+  if (linked.length) warningParts.push(`${linked.length} موتر بدون حواله می‌مانند`);
+  if (linkedRepayments.length) warningParts.push(`${linkedRepayments.length} تسویه صراف در تاریخچه می‌ماند ولی پیوند حواله‌اش برداشته می‌شود`);
+  if (fundedExpenses.length) warningParts.push(`${fundedExpenses.length} مصرف دفتر روزانه در تاریخچه می‌ماند ولی از ماندهٔ این حواله جدا می‌شود`);
+  const warning = warningParts.length
+    ? `${warningParts.join('؛ ')}. ادامه می‌دهید؟`
+    : 'از حذف این حواله اطمینان دارید؟';
+  if (!confirm(warning)) return;
+  recordAudit('DELETE', 'remittances', remittance);
+
+  for (const transaction of state.sarafTransactions) {
+    if (String(transaction.remittance_id) === String(id)) {
+      transaction.remittance_id = null;
+      transaction._pending_sync = true;
+    }
+  }
+  for (const transaction of fundedExpenses) {
+    transaction.funding_remittance_id = null;
+    transaction._pending_sync = true;
+  }
+
+  for (const record of linked) {
+    record.remittance_id = null;
+    record.remittance_number = '';
+    record.remittance_date = '';
+    Object.assign(record, computeRecordValues(record));
+    record._pending_sync = true;
+  }
+  if (/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) {
+    state.pendingRemittanceDeletes = [...new Set([...state.pendingRemittanceDeletes, id])];
+  }
+  state.remittances = state.remittances.filter((item) => item.id !== id);
+  persistLocalData('saraf', 'daily', 'records', 'remittances');
+  render();
+  renderRemittanceOptions();
+
+  try {
+    await syncWithSupabase();
+    showToast('حواله حذف شد و موترهای مرتبط بدون حواله باقی ماندند.', 'success');
+  } catch (error) {
+    console.error('Remittance delete failed', error);
+    showToast('حذف در حافظه محلی انجام شد؛ همگام‌سازی با سرور ناموفق بود.', 'error');
+  }
+}
+
+async function syncRemittanceToSupabase(remittance) {
+  if (!state.user) return false;
+  if (remittance._pending_sync === false) return true;
+  if (remittance._sync_conflict) return false;
+  const updatedAt = remittance.updated_at || new Date().toISOString();
+  remittance.updated_at = updatedAt;
+  const payload = {
+    remittance_number: remittance.remittance_number,
+    remittance_date: remittance.remittance_date || '',
+    sender_name: remittance.sender_name || '',
+    receiver_name: remittance.receiver_name || '',
+    total_amount: Number(remittance.total_amount) || 0,
+    notes: remittance.notes || '',
+    updated_at: updatedAt,
+  };
+  if (/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(remittance.id || '')) payload.id = remittance.id;
+  const oldId = remittance.id;
+  const { data, error, conflict } = await uploadQueuedRow(
+    state.supabaseClient,
+    REMITTANCES_TABLE,
+    payload,
+    remittance,
+    { persist: saveLocalRemittances },
+  );
+  if (conflict) return false;
+  if (error) {
+    console.error('Remittance sync failed', error);
+    updateSyncUI(false, 'حواله در حافظه محلی ذخیره شد');
+    return false;
+  }
+  const remittanceIdChanged = Boolean(data?.id && data.id !== remittance.id);
+  if (remittanceIdChanged) {
+    Object.assign(remittance, data);
+    for (const record of state.records) {
+      if (record.remittance_id === oldId) record.remittance_id = data.id;
+    }
+      for (const transaction of state.sarafTransactions) {
+        if (transaction.remittance_id === oldId) {
+          transaction.remittance_id = data.id;
+          transaction._pending_sync = true;
+        }
+      }
+    for (const transaction of state.dailyTransactions) {
+      if (transaction.funding_remittance_id === oldId) {
+        transaction.funding_remittance_id = data.id;
+        transaction._pending_sync = true;
+      }
+    }
+  }
+  if (remittanceIdChanged) persistLocalData('saraf', 'daily', 'records', 'remittances');
+  else saveRecordsAndRemittances();
+  render();
+  renderRemittanceOptions();
+  return true;
+}
+
+// Save Record (New or Update)
+function handleSaveRecord() {
+  if (!ensurePermission('write')) return;
+  const rawData = getFormData();
+  const previous = rawData.id ? state.records.find((item) => String(item.id) === String(rawData.id)) : null;
+  let record;
+  try {
+    record = computeRecordValues(prepareVehicleEdit(rawData, previous, previous?.id || createLocalId()));
+  } catch (error) {
+    showToast(error.message, 'error');
+    return;
+  }
+  const affectedRemittanceIds = [...new Set([previous?.remittance_id, rawData.remittance_id].filter(Boolean))];
+  if (previous) {
+    const index = state.records.findIndex(r => r.id === record.id);
+    state.records[index] = record;
+  } else {
+    state.records.unshift(record);
+  }
+  refreshRemittanceTotals(affectedRemittanceIds);
+  saveRecordsAndRemittances();
+  recordAudit(previous ? 'UPDATE' : 'INSERT', 'truck_commissions', record, previous);
+  closeRecordModal();
+  render();
+  showToast('اطلاعات با موفقیت ذخیره شد.', 'success');
+
+  // Trigger background sync if connected
+  syncRecordWithRemittances(record, affectedRemittanceIds);
+}
+
+async function syncRecordWithRemittances(record, remittanceIds) {
+  return syncWithSupabase();
+}
+
+// Delete Record
+async function deleteRecord(id) {
+  if (!ensurePermission('delete')) return;
+  const deletedRecord = state.records.find((record) => String(record.id) === String(id));
+  if (!deletedRecord) return;
+  if (state.customerInvoices.some((invoice) => String(invoice.vehicle_id) === String(id))) {
+    showToast('این موتر فاکتور مشتری دارد؛ ابتدا ارتباط فاکتور را ویرایش یا جدا کنید. فاکتور و پرداخت‌ها حذف نمی‌شوند.', 'error');
+    return;
+  }
+  const linkedAdvances = state.sarafTransactions.filter((item) =>
+    item.transaction_type === 'advance' && String(item.vehicle_id) === String(id));
+  const warning = linkedAdvances.length
+    ? `این موتر ${linkedAdvances.length} پیش‌پرداخت صراف در تاریخچه دارد. سابقهٔ پیش‌پرداخت می‌ماند ولی پیوند موتر برداشته می‌شود. موتر حذف شود؟`
+    : 'آیا از حذف این موتر اطمینان دارید؟';
+  if (!confirm(warning)) return;
+  recordAudit('DELETE', 'truck_commissions', deletedRecord);
+
+  const remittanceId = deletedRecord?.remittance_id;
+  for (const transaction of state.sarafTransactions) {
+    if (String(transaction.vehicle_id) === String(id)) {
+      transaction.vehicle_id = null;
+      transaction._pending_sync = true;
+    }
+  }
+  for (const transaction of state.dailyTransactions) {
+    if (String(transaction.vehicle_id) === String(id)) {
+      transaction.vehicle_id = null;
+      transaction._pending_sync = true;
+    }
+  }
+  state.records = state.records.filter(r => r.id !== id);
+  if (isUuid(id)) state.pendingRecordDeletes = [...new Set([...state.pendingRecordDeletes, id])];
+  if (remittanceId) refreshRemittanceTotals([remittanceId]);
+  persistLocalData('saraf', 'daily', 'records', 'remittances');
+  render();
+  showToast('موتر از لیست حذف شد.', 'success');
+
+  await syncWithSupabase();
+}
+
+// Filters & Search
+function applyFilters() {
+  const query = (document.getElementById('searchInput').value || '').trim().toLowerCase();
+  const selectedStage = document.getElementById('stageFilter').value;
+
+  state.filteredRecords = state.records.filter(r => {
+    // Stage Filter
+    if (selectedStage !== 'all' && r.stage !== selectedStage) {
+      return false;
+    }
+
+    // Search by plate, container, customer, or remittance number.
+    if (query) {
+      const matchPlate = (r.plate_number || '').toLowerCase().includes(query);
+      const matchContainer = (r.container_number || '').toLowerCase().includes(query);
+      const matchCustomer = (r.customer_name || '').toLowerCase().includes(query);
+      const matchRemittance = (r.remittance_number || '').toLowerCase().includes(query);
+      return matchPlate || matchContainer || matchCustomer || matchRemittance;
+    }
+
+    return true;
+  });
+
+  renderTable();
+  adminService.applyPermissions();
+}
+
+// Render UI Components
+function render() {
+  renderKPIs();
+  renderPartnerReports();
+  renderPartnerAccount();
+  renderRemittanceSummary();
+  renderRemittanceManager();
+  renderRemittanceOptions();
+  renderSarafAccount();
+  renderDailyLedger();
+  renderCustomerAccounts();
+  applyFilters();
+  adminService.renderHistory();
+  adminService.applyPermissions();
+}
+
+function getActivePartnerPeriod() {
+  const periods = getCurrentPeriods();
+  if (state.partnerReportMode === 'week') return periods.week;
+  if (state.partnerReportMode === 'month') return periods.month;
+  return createCustomPeriod(state.partnerCustomStart, state.partnerCustomEnd);
+}
+
+function getPartnerReport(period) {
+  return buildPartnerReport({
+    period,
+    partners: state.partners,
+    remittances: state.remittances,
+    records: state.records,
+    transactions: state.partnerTransactions,
+    dailyTransactions: state.dailyTransactions,
+    personalPartnerId: PERSONAL_PARTNER_ID,
+  });
+}
+
+function handlePartnerPeriodControlChange(event) {
+  const id = event.target.id;
+  if (id.endsWith('Period')) state.partnerReportMode = event.target.value;
+  if (id.endsWith('Start')) state.partnerCustomStart = event.target.value;
+  if (id.endsWith('End')) state.partnerCustomEnd = event.target.value;
+  if (state.partnerReportMode === 'custom' && (!state.partnerCustomStart || !state.partnerCustomEnd)) {
+    const month = getCurrentPeriods().month;
+    state.partnerCustomStart ||= reportDateToISO(month.start);
+    state.partnerCustomEnd ||= reportDateToISO(month.end);
+  }
+  syncPartnerPeriodControls();
+  renderPartnerReports();
+  renderPartnerAccount();
+}
+
+function syncPartnerPeriodControls() {
+  const controls = [
+    ['partnerReportPeriod', 'partnerReportCustomFields', 'partnerReportStart', 'partnerReportEnd'],
+    ['partnerAccountPeriod', 'partnerAccountCustomFields', 'partnerAccountStart', 'partnerAccountEnd'],
+  ];
+  const month = getCurrentPeriods().month;
+  if (!state.partnerCustomStart) state.partnerCustomStart = reportDateToISO(month.start);
+  if (!state.partnerCustomEnd) state.partnerCustomEnd = reportDateToISO(month.end);
+  for (const [selectId, wrapperId, startId, endId] of controls) {
+    const select = document.getElementById(selectId);
+    if (!select) continue;
+    select.value = state.partnerReportMode;
+    document.getElementById(wrapperId).hidden = state.partnerReportMode !== 'custom';
+    document.getElementById(startId).value = state.partnerCustomStart;
+    document.getElementById(endId).value = state.partnerCustomEnd;
+  }
+}
+
+function getPartnerShareAmounts(report) {
+  return DEFAULT_PARTNERS.map((partner) =>
+    report.partnerShares.find((share) => share.id === partner.id)?.amount || 0);
+}
+
+function reportPeriodLabel(period, fallback = 'بازه انتخابی') {
+  if (!period) return fallback;
+  return `${formatReportDate(period.start)} تا ${formatReportDate(period.end)}`;
+}
+
+function renderPartnerReports() {
+  const activePeriod = getActivePartnerPeriod();
+  const active = getPartnerReport(activePeriod);
+  const [gh, second, third] = getPartnerShareAmounts(active);
+  document.getElementById('partnerKpiNetProfit').textContent = formatNumber(active.companyNetProfit);
+  document.getElementById('partnerKpiGhoufran').textContent = formatNumber(gh);
+  document.getElementById('partnerKpiPartner2').textContent = formatNumber(second);
+  document.getElementById('partnerKpiPartner3').textContent = formatNumber(third);
+  document.getElementById('partnerKpiPeriodLabel').textContent = reportPeriodLabel(activePeriod);
+
+  const periods = getCurrentPeriods();
+  const rows = [
+    ['هفتگی', periods.week],
+    ['ماهانه', periods.month],
+  ].map(([label, period]) => {
+    const report = getPartnerReport(period);
+    const [shareGh, share2, share3] = getPartnerShareAmounts(report);
+    return `<tr><td>${label}<small class="partner-period-range">${reportPeriodLabel(period)}</small></td>
+      <td class="number-col ${report.companyNetProfit >= 0 ? 'profit-positive' : 'profit-negative'}">${formatNumber(report.companyNetProfit)}</td>
+      <td class="number-col">${formatNumber(shareGh)}</td><td class="number-col">${formatNumber(share2)}</td>
+      <td class="number-col">${formatNumber(share3)}</td><td class="number-col">${formatNumber(report.personalIncome)}</td>
+      <td class="number-col">${formatNumber(report.personalExpenses)}</td>
+      <td class="number-col ${report.ghBalance >= 0 ? 'profit-positive' : 'profit-negative'}">${formatNumber(report.ghBalance)}</td></tr>`;
+  });
+  if (state.partnerReportMode === 'custom' && activePeriod) {
+    const [shareGh, share2, share3] = getPartnerShareAmounts(active);
+    rows.push(`<tr><td>بازه انتخابی<small class="partner-period-range">${reportPeriodLabel(activePeriod)}</small></td>
+      <td class="number-col">${formatNumber(active.companyNetProfit)}</td><td class="number-col">${formatNumber(shareGh)}</td>
+      <td class="number-col">${formatNumber(share2)}</td><td class="number-col">${formatNumber(share3)}</td>
+      <td class="number-col">${formatNumber(active.personalIncome)}</td><td class="number-col">${formatNumber(active.personalExpenses)}</td>
+      <td class="number-col">${formatNumber(active.ghBalance)}</td></tr>`);
+  }
+  document.getElementById('partnerReportsBody').innerHTML = rows.join('');
+}
+
+function renderPartnerAccount() {
+  renderPartnerAccountShareBalances();
+  const period = getActivePartnerPeriod();
+  const report = getPartnerReport(period);
+  const start = document.getElementById('partnerHistoryStart')?.value || '';
+  const end = document.getElementById('partnerHistoryEnd')?.value || '';
+  const { transactions, totals } = summarizePartnerTransactions(
+    state.partnerTransactions, PERSONAL_PARTNER_ID, start, end,
+  );
+  document.getElementById('partnerAccountShare').textContent = formatNumber(report.ghProfitShare);
+  document.getElementById('partnerAccountIncome').textContent = formatNumber(totals.AFN.income);
+  document.getElementById('partnerAccountExpense').textContent = formatNumber(totals.AFN.expense);
+  document.getElementById('partnerAccountBalance').textContent = formatNumber(totals.AFN.income - totals.AFN.expense);
+  document.getElementById('partnerUsdIncome').textContent = formatNumber(totals.USD.income);
+  document.getElementById('partnerUsdExpense').textContent = formatNumber(totals.USD.expense);
+  document.getElementById('partnerUsdBalance').textContent = formatNumber(totals.USD.income - totals.USD.expense);
+
+  const tbody = document.getElementById('partnerTransactionsBody');
+  const empty = document.getElementById('partnerTransactionsEmpty');
+  if (!tbody || !empty) return;
+  const sortedTransactions = transactions
+    .slice()
+    .sort((a, b) => String(b.transaction_date || '').localeCompare(String(a.transaction_date || '')));
+  tbody.innerHTML = sortedTransactions.map((item) => `<tr>
+    <td>${escapeHtml(formatReportDate(item.transaction_date))}</td>
+    <td>${item.transaction_type === 'income' ? 'درآمد شخصی' : 'مصرف شخصی'}</td>
+    <td>${escapeHtml(item.description || '—')}</td><td class="number-col">${formatNumber(item.amount)}</td>
+    <td>${item.currency === 'USD' ? 'دالر' : 'افغانی'}</td>
+    <td class="action-cell"><button type="button" class="action-btn delete" data-permission="delete" data-partner-transaction-action="delete" data-id="${escapeHtml(item.id)}">حذف</button></td>
+  </tr>`).join('');
+  empty.hidden = sortedTransactions.length > 0;
+  if (sortedTransactions.length) return;
+  const hasDateFilter = Boolean(start || end);
+  empty.querySelector('.empty-state-title').textContent = hasDateFilter
+    ? 'در این بازه تراکنشی پیدا نشد'
+    : 'تراکنش شخصی ثبت نشده است';
+  empty.querySelector('.empty-state-desc').textContent = hasDateFilter
+    ? 'بازهٔ انتخابی را تغییر دهید یا فیلتر تاریخ را پاک کنید.'
+    : 'درآمد یا مصرف شخصی غفران را از فرم بالا ثبت کنید.';
+}
+
+function renderPartnerAccountShareBalances() {
+  const container = document.getElementById('partnerAccountShareBalances');
+  if (!container) return;
+  container.innerHTML = state.partners.map((partner) => {
+    const balance = getPartnerSettlementBalance(partner.id);
+    const outstanding = Math.max(0, balance?.outstanding || 0);
+    return `<article class="kpi-card partner-account-share-card">
+      <div class="kpi-label">${escapeHtml(partner.name)} · ${formatNumber(partner.share_percent)}٪ سهم</div>
+      <div class="kpi-value">${formatNumber(outstanding)}</div>
+      <div class="kpi-meta">سهم کل: ${formatNumber(balance?.earned || 0)} · تسویه‌شده: ${formatNumber(balance?.paid || 0)}</div>
+      <button type="button" class="btn btn-secondary btn-sm" data-permission="settle"
+        data-settle-partner="${escapeHtml(partner.id)}" ${outstanding <= 0 ? 'disabled' : ''}>
+        ثبت تسویه
+      </button>
+    </article>`;
+  }).join('');
+  adminService.applyPermissions();
+}
+
+function openPartnerSettlement(partnerId) {
+  if (!ensurePermission('settle')) return;
+  const balance = getPartnerSettlementBalance(partnerId);
+  if (!balance || balance.outstanding <= 0) {
+    showToast('این شریک سهم پرداخت‌نشده ندارد.', 'info');
+    return;
+  }
+
+  resetDailyTransactionForm();
+  document.getElementById('dailyTransactionType').value = 'partner_settlement';
+  updateDailyTransactionForm('', partnerId);
+  document.getElementById('dailyTransactionDate').value = getTodayInputDate();
+  setAppView('daily');
+  document.getElementById('dailyTransactionForm').scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+function getRemittanceGrossAmount(remittanceId) {
+  const remittance = getRemittanceById(remittanceId);
+  return remittance ? calculateRemittanceSummary(remittance, state.records).totalAmount : 0;
+}
+
+function renderSarafVehicleOptions() {
+  const select = document.getElementById('sarafVehicleId');
+  if (!select) return;
+  const selected = select.value;
+  select.innerHTML = '<option value="">موتر را انتخاب کنید</option>' + state.records
+    .filter((record) => !record.is_sample_record)
+    .slice()
+    .sort((a, b) => String(a.plate_number || '').localeCompare(String(b.plate_number || ''), 'fa'))
+    .map((record) => `<option value="${escapeHtml(record.id)}">${escapeHtml(record.plate_number || 'بدون پلاک')}${record.customer_name ? ` — ${escapeHtml(record.customer_name)}` : ''}</option>`)
+    .join('');
+  if (state.records.some((record) => String(record.id) === String(selected))) select.value = selected;
+}
+
+function renderSarafRemittanceOptions() {
+  const select = document.getElementById('sarafRemittanceId');
+  if (!select) return;
+  const selected = select.value;
+  select.innerHTML = '<option value="">حواله را انتخاب کنید</option>' + state.remittances
+    .slice()
+    .sort((a, b) => String(b.remittance_date || '').localeCompare(String(a.remittance_date || '')))
+    .map((item) => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.remittance_number || 'بدون شماره')}${item.remittance_date ? ` — ${escapeHtml(item.remittance_date)}` : ''}</option>`)
+    .join('');
+  if (state.remittances.some((item) => String(item.id) === String(selected))) select.value = selected;
+}
+
+function updateSarafTransactionForm() {
+  const transactionType = document.getElementById('sarafTransactionType').value;
+  const isRepayment = transactionType === 'repayment';
+  const isAdvance = transactionType === 'advance';
+  const advanceLinkType = document.getElementById('sarafAdvanceLinkType').value;
+  const vehicleAdvance = isAdvance && advanceLinkType === 'vehicle';
+  const remittanceAdvance = isAdvance && advanceLinkType === 'remittance';
+  document.getElementById('sarafAdvanceLinkGroup').hidden = !isAdvance;
+  document.getElementById('sarafVehicleGroup').hidden = !vehicleAdvance;
+  document.getElementById('sarafRemittanceGroup').hidden = !(isRepayment || remittanceAdvance);
+  document.getElementById('sarafVehicleId').required = vehicleAdvance;
+  document.getElementById('sarafRemittanceId').required = isRepayment || remittanceAdvance;
+  updateSarafRepaymentHint();
+}
+
+function updateSarafRepaymentHint() {
+  const isRepayment = document.getElementById('sarafTransactionType').value === 'repayment';
+  const hint = document.getElementById('sarafRepaymentHint');
+  hint.hidden = !isRepayment;
+  const amountInput = document.getElementById('sarafTransactionAmount');
+  if (!isRepayment) {
+    amountInput.removeAttribute('max');
+    return;
+  }
+  const remittanceId = document.getElementById('sarafRemittanceId').value;
+  const limit = remittanceId
+    ? getSarafRepaymentLimit(remittanceId, getRemittanceGrossAmount(remittanceId), state.sarafTransactions)
+    : 0;
+  hint.textContent = remittanceId
+    ? `حداکثر قابل کسر از این حواله با توجه به بدهی باقی‌مانده: ${formatNumber(limit)}`
+    : 'حواله را انتخاب کنید تا مبلغ قابل کسر نمایش داده شود.';
+  amountInput.max = limit > 0 ? String(limit) : '';
+}
+
+function renderSarafAccount() {
+  const start = document.getElementById('sarafHistoryStart')?.value || '';
+  const end = document.getElementById('sarafHistoryEnd')?.value || '';
+  const transactions = filterTransactionsByDateRange(state.sarafTransactions, start, end);
+  const afnBalance = calculateSarafLedger(transactions.filter((item) => item.currency !== 'USD'));
+  const usdBalance = calculateSarafLedger(transactions.filter((item) => item.currency === 'USD'));
+  const outstanding = document.getElementById('sarafOutstanding');
+  if (!outstanding) return;
+  document.getElementById('sarafAdvances').textContent = formatNumber(afnBalance.advances);
+  document.getElementById('sarafRepayments').textContent = formatNumber(afnBalance.repayments);
+  outstanding.textContent = formatNumber(afnBalance.outstanding);
+  document.getElementById('sarafUsdAdvances').textContent = formatNumber(usdBalance.advances);
+  document.getElementById('sarafUsdRepayments').textContent = formatNumber(usdBalance.repayments);
+  document.getElementById('sarafUsdOutstanding').textContent = formatNumber(usdBalance.outstanding);
+  renderSarafVehicleOptions();
+  renderSarafRemittanceOptions();
+  updateSarafTransactionForm();
+
+  const tbody = document.getElementById('sarafTransactionsBody');
+  const empty = document.getElementById('sarafTransactionsEmpty');
+  const sortedTransactions = transactions.slice()
+    .sort((a, b) => String(b.transaction_date || '').localeCompare(String(a.transaction_date || '')));
+  tbody.innerHTML = sortedTransactions.map((item) => {
+    const vehicle = state.records.find((record) => String(record.id) === String(item.vehicle_id));
+    const remittance = getRemittanceById(item.remittance_id);
+    const link = item.vehicle_id
+      ? vehicle?.plate_number || 'موتر حذف شده'
+      : item.remittance_id ? remittance?.remittance_number || 'حواله حذف شده' : 'بدون پیوند';
+    const label = item.transaction_type === 'advance'
+      ? item.vehicle_id ? 'پیش‌پرداخت مصرف موتر' : 'قرض نقدی صراف'
+      : 'تسویه از حواله';
+    return `<tr><td>${escapeHtml(formatReportDate(item.transaction_date))}</td><td>${label}</td>
+      <td>${escapeHtml(link)}</td><td>${escapeHtml(item.description || '—')}</td>
+      <td class="number-col">${formatNumber(item.amount)}</td>
+      <td>${item.currency === 'USD' ? 'دالر' : 'افغانی'}</td>
+      <td class="action-cell"><button type="button" class="action-btn delete" data-permission="delete" data-saraf-transaction-action="delete" data-id="${escapeHtml(item.id)}">حذف</button></td></tr>`;
+  }).join('');
+  empty.hidden = sortedTransactions.length > 0;
+  if (sortedTransactions.length) return;
+  const hasDateFilter = Boolean(start || end);
+  empty.querySelector('.empty-state-title').textContent = hasDateFilter
+    ? 'در این بازه تراکنشی پیدا نشد'
+    : 'تراکنش جان محمد صراف ثبت نشده است';
+  empty.querySelector('.empty-state-desc').textContent = hasDateFilter
+    ? 'بازهٔ انتخابی را تغییر دهید یا فیلتر تاریخ را پاک کنید.'
+    : 'پیش‌پرداخت صراف یا تسویه از حواله را از فرم بالا ثبت کنید.';
+}
+
+function getPartnerStatementData(kind) {
+  const isSaraf = kind === 'saraf';
+  const start = document.getElementById(isSaraf ? 'sarafHistoryStart' : 'partnerHistoryStart').value || '';
+  const end = document.getElementById(isSaraf ? 'sarafHistoryEnd' : 'partnerHistoryEnd').value || '';
+  const startDate = start ? parseReportDate(start) : null;
+  const endDate = end ? parseReportDate(end) : null;
+  if ((start && !startDate) || (end && !endDate) || (startDate && endDate && startDate > endDate)) {
+    showToast('بازهٔ تاریخ معتبر نیست؛ تاریخ آغاز را بررسی کنید.', 'error');
+    return null;
+  }
+
+  const title = isSaraf ? 'صورت‌حساب جان محمد صراف' : 'صورت‌حساب شخصی غفران';
+  const headers = isSaraf
+    ? ['تاریخ', 'نوع تراکنش', 'موتر / حواله', 'شرح', 'مبلغ', 'ارز']
+    : ['تاریخ', 'نوع', 'شرح', 'مبلغ', 'ارز'];
+
+  if (!isSaraf) {
+    const { transactions, totals } = summarizePartnerTransactions(
+      state.partnerTransactions, PERSONAL_PARTNER_ID, start, end,
+    );
+    const sorted = transactions.slice()
+      .sort((a, b) => String(b.transaction_date || '').localeCompare(String(a.transaction_date || '')));
+    const rows = sorted.map((item) => [
+      String(item.transaction_date || ''),
+      item.transaction_type === 'income' ? 'درآمد شخصی' : 'مصرف شخصی',
+      item.description || '—',
+      Number(item.amount) || 0,
+      item.currency === 'USD' ? 'دالر' : 'افغانی',
+    ]);
+    const summaryGroups = [
+      { currency: 'افغانی', items: [
+        ['جمع درآمد در بازه', totals.AFN.income],
+        ['جمع مصارف در بازه', totals.AFN.expense],
+        ['مانده در بازه', totals.AFN.income - totals.AFN.expense],
+      ] },
+      { currency: 'دالر', items: [
+        ['جمع درآمد در بازه', totals.USD.income],
+        ['جمع مصارف در بازه', totals.USD.expense],
+        ['مانده در بازه', totals.USD.income - totals.USD.expense],
+      ] },
+    ];
+    const summaryRows = summaryGroups.flatMap((group) => group.items.map(([label, amount]) => [
+      '', label, '', amount, group.currency,
+    ]));
+    return { title, start, end, headers, rows, summaryGroups, summaryRows };
+  }
+
+  const transactions = filterTransactionsByDateRange(state.sarafTransactions, start, end)
+    .slice()
+    .sort((a, b) => String(b.transaction_date || '').localeCompare(String(a.transaction_date || '')));
+  const byCurrency = {
+    AFN: calculateSarafLedger(transactions.filter((item) => item.currency !== 'USD')),
+    USD: calculateSarafLedger(transactions.filter((item) => item.currency === 'USD')),
+  };
+  const rows = transactions.map((item) => {
+    const vehicle = state.records.find((record) => String(record.id) === String(item.vehicle_id));
+    const remittance = getRemittanceById(item.remittance_id);
+    const linkedRecord = item.vehicle_id
+      ? vehicle?.plate_number || 'موتر حذف شده'
+      : item.remittance_id ? remittance?.remittance_number || 'حواله حذف شده' : 'بدون پیوند';
+    const label = item.transaction_type === 'advance'
+      ? item.vehicle_id ? 'پیش‌پرداخت مصرف موتر' : 'قرض نقدی صراف'
+      : 'تسویه از حواله';
+    return [
+      String(item.transaction_date || ''),
+      label,
+      linkedRecord,
+      item.description || '—',
+      Number(item.amount) || 0,
+      item.currency === 'USD' ? 'دالر' : 'افغانی',
+    ];
+  });
+  const summaryGroups = [
+    { currency: 'افغانی', items: [
+      ['مجموع پیش‌پرداخت', byCurrency.AFN.advances],
+      ['مجموع تسویه', byCurrency.AFN.repayments],
+      ['مانده در بازه', byCurrency.AFN.outstanding],
+    ] },
+    { currency: 'دالر', items: [
+      ['مجموع قرض', byCurrency.USD.advances],
+      ['مجموع تسویه', byCurrency.USD.repayments],
+      ['مانده در بازه', byCurrency.USD.outstanding],
+    ] },
+  ];
+  const summaryRows = summaryGroups.flatMap((group) => group.items.map(([label, amount]) => [
+    '', label, '', '', amount, group.currency,
+  ]));
+  return { title, start, end, headers, rows, summaryGroups, summaryRows };
+}
+
+function renderPartnerStatement(data) {
+  const section = document.getElementById('partnerStatementPrint');
+  const period = data.start || data.end
+    ? `<div class="partner-statement-period"><span>از تاریخ</span><b dir="ltr">${escapeHtml(data.start || '—')}</b><span>تا تاریخ</span><b dir="ltr">${escapeHtml(data.end || '—')}</b></div>`
+    : '<p class="partner-statement-period">تمام تاریخ‌ها</p>';
+  const headers = data.headers.map((header) => `<th scope="col">${escapeHtml(header)}</th>`).join('');
+  const rows = data.rows.map((row) => `<tr>${row.map((cell) => {
+    const isAmount = typeof cell === 'number';
+    const text = isAmount ? formatNumber(cell) : String(cell ?? '');
+    return `<td${isAmount ? ' class="number-col"' : ''}>${escapeHtml(text)}</td>`;
+  }).join('')}</tr>`).join('');
+  const emptyNotice = data.rows.length ? '' : '<p class="partner-statement-empty">در این بازه تراکنشی ثبت نشده است.</p>';
+  const summaries = data.summaryGroups.map((group) => `<section class="partner-statement-currency">
+    <h3>${escapeHtml(group.currency)}</h3>
+    <dl>${group.items.map(([label, amount]) => `<div><dt>${escapeHtml(label)}</dt><dd dir="ltr">${formatNumber(amount)}</dd></div>`).join('')}</dl>
+  </section>`).join('');
+  section.innerHTML = `<article class="partner-statement-sheet" dir="rtl">
+    <header class="partner-statement-heading"><h1>${escapeHtml(data.title)}</h1>${period}</header>
+    <div class="partner-statement-table-wrap">${emptyNotice}<table class="partner-statement-table">
+      <thead><tr>${headers}</tr></thead><tbody>${rows}</tbody>
+    </table></div>
+    <section class="partner-statement-totals"><h2>جمع‌های بازه به تفکیک ارز</h2><div class="partner-statement-currencies">${summaries}</div></section>
+  </article>`;
+}
+
+function printPartnerStatement(kind) {
+  const data = getPartnerStatementData(kind);
+  if (!data) return;
+  renderPartnerStatement(data);
+  const section = document.getElementById('partnerStatementPrint');
+  section.hidden = false;
+  document.body.classList.add('print-partner-statement');
+  window.addEventListener('afterprint', () => {
+    document.body.classList.remove('print-partner-statement');
+    section.hidden = true;
+    section.replaceChildren();
+  }, { once: true });
+  window.print();
+}
+
+function downloadPartnerStatement(kind) {
+  const data = getPartnerStatementData(kind);
+  if (!data) return;
+  const csvRows = serializePartnerStatementCsv({
+    title: data.title,
+    start: data.start,
+    end: data.end,
+    headers: data.headers,
+    rows: data.rows,
+    summaryRows: data.summaryRows,
+  });
+  const blob = new Blob([csvRows], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  const filePrefix = kind === 'saraf' ? 'jan-mohammad-saraf' : 'ghofran-personal';
+  link.href = url;
+  link.download = `${filePrefix}-${data.start || 'all'}-${data.end || 'all'}.csv`;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  showToast('صورت‌حساب بازه به شکل فایل CSV ذخیره شد.', 'success');
+}
+
+function handleSarafTransactionSubmit(event) {
+  event.preventDefault();
+  if (!ensurePermission('write')) return;
+  const transactionType = document.getElementById('sarafTransactionType').value;
+  const amount = Number(document.getElementById('sarafTransactionAmount').value);
+  const transactionDate = document.getElementById('sarafTransactionDate').value;
+  const vehicleId = document.getElementById('sarafVehicleId').value;
+  const remittanceId = document.getElementById('sarafRemittanceId').value;
+  const advanceLinkType = document.getElementById('sarafAdvanceLinkType').value;
+  const vehicleAdvance = transactionType === 'advance' && advanceLinkType === 'vehicle';
+  const remittanceAdvance = transactionType === 'advance' && advanceLinkType === 'remittance';
+  if (!Number.isFinite(amount) || amount <= 0 || !transactionDate) {
+    showToast('مبلغ و تاریخ معتبر وارد کنید.', 'error');
+    return;
+  }
+  if (vehicleAdvance && !vehicleId) {
+    showToast('موتر مرتبط با پیش‌پرداخت را انتخاب کنید.', 'error');
+    return;
+  }
+  if (remittanceAdvance && !remittanceId) {
+    showToast('حوالهٔ مرتبط با قرض نقدی را انتخاب کنید.', 'error');
+    return;
+  }
+  if (transactionType === 'repayment') {
+    const limit = getSarafRepaymentLimit(remittanceId, getRemittanceGrossAmount(remittanceId), state.sarafTransactions);
+    if (!remittanceId || amount - limit > 0.005) {
+      showToast(`مبلغ تسویه از بدهی صراف و خالص حواله بیشتر است. حداکثر مبلغ مجاز ${formatNumber(limit)} می‌باشد.`, 'error');
+      return;
+    }
+  }
+  const now = new Date().toISOString();
+  state.sarafTransactions.unshift({
+    id: createLocalId(),
+    transaction_type: transactionType,
+    amount: Number(amount.toFixed(2)),
+    transaction_date: transactionDate,
+    vehicle_id: vehicleAdvance ? vehicleId : null,
+    remittance_id: transactionType === 'repayment' || remittanceAdvance ? remittanceId : null,
+    description: document.getElementById('sarafTransactionDescription').value.trim(),
+    created_at: now,
+    updated_at: now,
+    _pending_sync: true,
+  });
+  recordAudit('INSERT', 'saraf_transactions', state.sarafTransactions[0]);
+  saveLocalSarafData();
+  event.target.reset();
+  document.getElementById('sarafTransactionDate').value = getTodayInputDate();
+  updateSarafTransactionForm();
+  render();
+  showToast(transactionType === 'advance' ? 'پیش‌پرداخت صراف ثبت شد.' : 'تسویه از حواله ثبت شد.', 'success');
+  syncWithSupabase();
+}
+
+function handleSarafTransactionAction(event) {
+  const button = event.target.closest('[data-saraf-transaction-action="delete"]');
+  if (!button) return;
+  if (!ensurePermission('delete')) return;
+  const id = button.dataset.id;
+  const transaction = state.sarafTransactions.find((item) => String(item.id) === String(id));
+  if (!transaction) return;
+  const warning = transaction.transaction_type === 'repayment'
+    ? 'این تسویه حذف شود؟ با حذف آن بدهی باقی‌مانده به صراف دوباره افزایش می‌یابد.'
+    : 'این پیش‌پرداخت حذف شود؟ مصارف ثبت‌شده در رکورد موتر تغییر نمی‌کند.';
+  if (!confirm(warning)) return;
+  recordAudit('DELETE', 'saraf_transactions', transaction);
+  state.sarafTransactions = state.sarafTransactions.filter((item) => String(item.id) !== String(id));
+  if (isUuid(id)) state.pendingSarafTransactionDeletes.push(id);
+  saveLocalSarafData();
+  render();
+  syncWithSupabase();
+}
+
+function handlePartnerTransactionSubmit(event) {
+  event.preventDefault();
+  if (!ensurePermission('write')) return;
+  const amount = Number(document.getElementById('partnerTransactionAmount').value);
+  const transactionDate = document.getElementById('partnerTransactionDate').value;
+  if (!Number.isFinite(amount) || amount <= 0 || !transactionDate) {
+    showToast('مبلغ و تاریخ معتبر وارد کنید.', 'error');
+    return;
+  }
+  const now = new Date().toISOString();
+  const transaction = {
+    id: createLocalId(),
+    partner_id: PERSONAL_PARTNER_ID,
+    transaction_type: document.getElementById('partnerTransactionType').value,
+    amount,
+    transaction_date: transactionDate,
+    description: document.getElementById('partnerTransactionDescription').value.trim(),
+    created_at: now,
+    updated_at: now,
+    _pending_sync: true,
+  };
+  state.partnerTransactions.unshift(transaction);
+  recordAudit('INSERT', 'partner_transactions', transaction);
+  saveLocalPartnerData();
+  event.target.reset();
+  document.getElementById('partnerTransactionDate').value = getTodayInputDate();
+  render();
+  showToast('تراکنش شخصی ذخیره شد.', 'success');
+  syncWithSupabase();
+}
+
+function handlePartnerTransactionAction(event) {
+  const button = event.target.closest('[data-partner-transaction-action="delete"]');
+  if (!button) return;
+  if (!ensurePermission('delete')) return;
+  if (!confirm('این تراکنش شخصی حذف شود؟')) return;
+  const id = button.dataset.id;
+  recordAudit('DELETE', 'partner_transactions', state.partnerTransactions.find((item) => item.id === id));
+  state.partnerTransactions = state.partnerTransactions.filter((item) => item.id !== id);
+  if (isUuid(id)) state.pendingPartnerTransactionDeletes.push(id);
+  saveLocalPartnerData();
+  render();
+  syncWithSupabase();
+}
+
+function updateDailyTransactionForm(selectedCategory = '', selectedPartnerId = '') {
+  const transactionType = document.getElementById('dailyTransactionType').value;
+  const categoryGroup = document.getElementById('dailyCategoryGroup');
+  const categorySelect = document.getElementById('dailyTransactionCategory');
+  const partnerGroup = document.getElementById('dailyTransactionPartnerGroup');
+  const partnerSelect = document.getElementById('dailyTransactionPartner');
+  const fundingGroup = document.getElementById('dailyFundingRemittanceGroup');
+  const previousPartnerId = selectedPartnerId || partnerSelect.value;
+
+  categoryGroup.hidden = transactionType !== 'expense';
+  partnerGroup.hidden = transactionType !== 'partner_settlement';
+  fundingGroup.hidden = transactionType !== 'expense';
+  renderDailyFundingRemittanceOptions();
+  categorySelect.innerHTML = [
+    ['border_consumption', 'مصرف سرحدی'],
+    ['other_expense', 'مصارف دیگر'],
+  ].map(([value, label]) => `<option value="${value}">${label}</option>`).join('');
+  if (['border_consumption', 'other_expense'].includes(selectedCategory)) {
+    categorySelect.value = selectedCategory;
+  }
+
+  partnerSelect.innerHTML = state.partners.map((partner) =>
+    `<option value="${escapeHtml(partner.id)}">${escapeHtml(partner.name)}</option>`).join('');
+  if (state.partners.some((partner) => String(partner.id) === String(previousPartnerId))) {
+    partnerSelect.value = previousPartnerId;
+  }
+  updateDailyPartnerHint();
+  renderDailyInvoiceOptions();
+  updateDailyInvoiceHint();
+  adminService.applyPermissions();
+}
+
+function getPartnerSettlementBalance(partnerId, excludedTransactionId = '') {
+  const partner = state.partners.find((item) => String(item.id) === String(partnerId));
+  if (!partner) return null;
+  const companyProfit = calculateRemittanceTotals(
+    state.remittances,
+    state.records,
+    state.dailyTransactions,
+  ).netProfit;
+  return calculatePartnerSettlementBalance(
+    companyProfit,
+    partner,
+    state.dailyTransactions,
+    excludedTransactionId,
+  );
+}
+
+function updateDailyPartnerHint() {
+  const hint = document.getElementById('dailyPartnerHint');
+  if (!hint) return;
+  const isSettlement = document.getElementById('dailyTransactionType').value === 'partner_settlement';
+  hint.hidden = !isSettlement;
+  if (!isSettlement) return;
+
+  const partnerId = document.getElementById('dailyTransactionPartner').value;
+  const editingId = document.getElementById('dailyTransactionId').value;
+  const balance = getPartnerSettlementBalance(partnerId, editingId);
+  if (!balance) {
+    hint.textContent = 'ابتدا شریک را انتخاب کنید.';
+    return;
+  }
+  hint.textContent = balance.outstanding > 0
+    ? `سهم پرداخت‌نشدهٔ ${balance.partner.name}: ${formatNumber(balance.outstanding)}`
+    : `${balance.partner.name} سهم پرداخت‌نشده ندارد.`;
+}
+
+function renderDailyPartnerBalances() {
+  const container = document.getElementById('dailyPartnerBalances');
+  if (!container) return;
+  container.innerHTML = state.partners.map((partner) => {
+    const balance = getPartnerSettlementBalance(partner.id);
+    const dueLabel = balance.outstanding < 0 ? 'پرداخت بیشتر از سهم' : 'باقی‌مانده برای تسویه';
+    return `<article class="kpi-card" style="--card-accent:#557d83">
+      <div class="kpi-label">${escapeHtml(partner.name)} · ${formatNumber(partner.share_percent)}٪</div>
+      <div class="kpi-value">${formatNumber(balance.outstanding)}</div>
+      <div class="kpi-meta">${dueLabel}؛ سهم: ${formatNumber(balance.earned)}، پرداخت‌شده: ${formatNumber(balance.paid)}</div>
+    </article>`;
+  }).join('');
+}
+
+function renderDailyLedger() {
+  const filter = document.getElementById('dailyFilterDate');
+  if (!filter) return;
+  const selectedDate = filter.value || getTodayInputDate();
+  const transactions = state.dailyTransactions
+    .filter((transaction) => transaction.transaction_date === selectedDate)
+    .slice()
+    .sort((a, b) => String(b.created_at || b.updated_at || '').localeCompare(String(a.created_at || a.updated_at || '')));
+  const totals = calculateDailyLedgerSummary(transactions);
+  document.getElementById('dailyIncomeTotal').textContent = formatNumber(totals.income);
+  document.getElementById('dailyCustomerPayments').textContent = formatNumber(totals.customerPayments);
+  document.getElementById('dailyExpenseTotal').textContent = formatNumber(totals.expenses);
+  document.getElementById('dailyBorderTotal').textContent = formatNumber(totals.borderConsumption);
+  document.getElementById('dailySettlementTotal').textContent = formatNumber(totals.settlements);
+  document.getElementById('dailyCashNet').textContent = formatNumber(totals.cashNet);
+  renderDailyPartnerBalances();
+  document.getElementById('dailyPeriodReportsBody').innerHTML = getDailyPeriodReports().map((row) => `<tr>
+    <td>${escapeHtml(row['بازه'])}</td>
+    ${['درآمد', 'دریافت مشتری', 'مصارف', 'مصرف سرحدی', 'تسویه شرکا', 'خالص نقدی'].map((key) => `<td class="number-col">${formatNumber(row[key])}</td>`).join('')}
+  </tr>`).join('');
+  renderRemittanceCashPeriodReports();
+
+  const body = document.getElementById('dailyTransactionsBody');
+  body.innerHTML = transactions.map((transaction) => {
+    const transactionTypeLabel = transaction.transaction_type === 'income' ? 'درآمد'
+      : transaction.transaction_type === 'expense' ? 'مصرف'
+        : transaction.transaction_type === 'customer_payment' ? 'دریافت مشتری' : 'تسویه شریک';
+    const categoryLabel = transaction.transaction_type === 'partner_settlement'
+      ? state.partners.find((partner) => String(partner.id) === String(transaction.partner_id))?.name || 'شریک حذف‌شده'
+      : transaction.transaction_type === 'customer_payment'
+        ? state.customerInvoices.find((invoice) => invoice.id === transaction.customer_invoice_id)?.invoice_number || 'فاکتور ناموجود'
+      : transaction.category === 'border_consumption' ? 'مصرف سرحدی'
+        : transaction.category === 'other_expense' ? 'مصارف دیگر' : 'درآمد روزانه';
+    const vehicleLabel = state.records.find((record) => String(record.id) === String(transaction.vehicle_id))?.plate_number || '—';
+    const fundingRemittanceLabel = getRemittanceById(transaction.funding_remittance_id)?.remittance_number || '—';
+    return `<tr>
+      <td>${escapeHtml(formatReportDate(transaction.transaction_date))}</td>
+      <td>${transactionTypeLabel}</td>
+      <td>${escapeHtml(categoryLabel)}</td>
+      <td>${escapeHtml(vehicleLabel)}</td>
+      <td>${escapeHtml(fundingRemittanceLabel)}</td>
+      <td>${escapeHtml(transaction.description || '—')}</td>
+      <td class="number-col">${formatNumber(transaction.amount)}</td>
+      <td class="action-cell">
+        <button type="button" class="action-btn" data-permission="${transaction.transaction_type === 'partner_settlement' ? 'settle' : 'write'}" data-daily-action="edit" data-id="${escapeHtml(transaction.id)}">ویرایش</button>
+        <button type="button" class="action-btn delete" data-permission="delete" data-daily-action="delete" data-id="${escapeHtml(transaction.id)}">حذف</button>
+      </td>
+    </tr>`;
+  }).join('');
+  document.getElementById('dailyTransactionsEmpty').hidden = transactions.length > 0;
+  updateDailyPartnerHint();
+  updateDailyInvoiceHint();
+  adminService.applyPermissions();
+  renderBorderExpenses();
+}
+
+function renderBorderFundingOptions() {
+  const select = document.getElementById('borderExpenseFundingRemittanceId');
+  const selected = select.value;
+  const options = '<option value="">از ماندهٔ حوالهٔ خاصی نیست</option>' + state.remittances
+    .slice()
+    .sort((a, b) => String(b.remittance_date || '').localeCompare(String(a.remittance_date || '')))
+    .map((remittance) =>
+      `<option value="${escapeHtml(remittance.id)}">${escapeHtml(remittance.remittance_number || '—')}</option>`)
+    .join('');
+  select.innerHTML = options;
+  if (state.remittances.some((remittance) => String(remittance.id) === String(selected))) {
+    select.value = selected;
+  }
+  updateBorderExpenseFundingHint();
+}
+
+function updateBorderExpenseFundingHint() {
+  const fundingRemittanceId = document.getElementById('borderExpenseFundingRemittanceId').value;
+  const vehicleSelect = document.getElementById('borderExpenseVehicleId');
+  const hint = document.getElementById('borderExpenseFundingHint');
+  vehicleSelect.required = Boolean(fundingRemittanceId);
+  hint.textContent = fundingRemittanceId
+    ? 'این مبلغ از ماندهٔ حواله کم می‌شود؛ موتر انتخابی باید به همین حواله پیوند داشته باشد.'
+    : 'اگر مصرف از ماندهٔ یک حواله پرداخت می‌شود، همان حواله را انتخاب کنید.';
+}
+
+function renderBorderExpenses() {
+  renderBorderFundingOptions();
+  const filterDate = document.getElementById('borderExpenseFilterDate').value;
+  const transactions = getBorderConsumptionEntries(state.dailyTransactions, filterDate);
+  const total = transactions.reduce((sum, transaction) => sum + (Number(transaction.amount) || 0), 0);
+
+  document.getElementById('borderExpenseCount').textContent = formatNumber(transactions.length);
+  document.getElementById('borderExpenseTotal').textContent = formatNumber(total);
+  document.getElementById('borderExpensesBody').innerHTML = transactions.map((transaction) => `
+    <tr>
+      <td>${escapeHtml(formatReportDate(transaction.transaction_date))}</td>
+      <td>${escapeHtml(state.records.find((record) => String(record.id) === String(transaction.vehicle_id))?.plate_number || '—')}</td>
+      <td>${escapeHtml(getRemittanceById(transaction.funding_remittance_id)?.remittance_number || '—')}</td>
+      <td>${escapeHtml(transaction.description || '—')}</td>
+      <td class="number-col">${formatNumber(transaction.amount)}</td>
+      <td>${transaction._pending_sync ? 'محلی؛ منتظر همگام‌سازی' : 'همگام‌شده'}</td>
+      <td class="action-cell">
+        <button type="button" class="action-btn" data-permission="write" data-border-action="edit" data-id="${escapeHtml(transaction.id)}">ویرایش</button>
+        <button type="button" class="action-btn delete" data-permission="delete" data-border-action="delete" data-id="${escapeHtml(transaction.id)}">حذف</button>
+      </td>
+    </tr>`).join('');
+  document.getElementById('borderExpensesEmpty').hidden = transactions.length > 0;
+  adminService.applyPermissions();
+}
+
+function resetBorderExpenseForm() {
+  document.getElementById('borderExpenseForm').reset();
+  document.getElementById('borderExpenseId').value = '';
+  document.getElementById('borderExpenseDate').value = getTodayInputDate();
+  document.getElementById('borderExpenseVehicleId').value = '';
+  document.getElementById('borderExpenseFundingRemittanceId').value = '';
+  updateBorderExpenseFundingHint();
+  document.getElementById('borderExpenseSaveButton').textContent = 'ثبت مصرف سرحدی';
+  document.getElementById('borderExpenseCancelEdit').hidden = true;
+}
+
+function handleBorderExpenseSubmit(event) {
+  event.preventDefault();
+  if (!ensurePermission('write')) return;
+
+  const id = document.getElementById('borderExpenseId').value;
+  const existing = id
+    ? state.dailyTransactions.find((item) => String(item.id) === String(id) &&
+      item.transaction_type === 'expense' && item.category === 'border_consumption')
+    : null;
+  if (id && !existing) {
+    showToast('مصرف سرحدی برای ویرایش پیدا نشد؛ صفحه را تازه کنید.', 'error');
+    resetBorderExpenseForm();
+    return;
+  }
+
+  const amount = Number(document.getElementById('borderExpenseAmount').value);
+  const transactionDate = document.getElementById('borderExpenseDate').value;
+  const vehicleId = document.getElementById('borderExpenseVehicleId').value || null;
+  const fundingRemittanceId = document.getElementById('borderExpenseFundingRemittanceId').value || null;
+  const vehicle = vehicleId && state.records.find((record) => String(record.id) === String(vehicleId));
+  const fundingRemittance = fundingRemittanceId && getRemittanceById(fundingRemittanceId);
+  const parsedDate = /^\d{4}-\d{2}-\d{2}$/.test(transactionDate)
+    ? new Date(`${transactionDate}T00:00:00.000Z`)
+    : null;
+  if (!Number.isFinite(amount) || amount <= 0 || amount > 999999999999.99 ||
+      !parsedDate || Number.isNaN(parsedDate.getTime()) ||
+      parsedDate.toISOString().slice(0, 10) !== transactionDate ||
+      (vehicleId && !vehicle)) {
+    showToast('مبلغ و تاریخ معتبر وارد کنید.', 'error');
+    return;
+  }
+  if (fundingRemittanceId && (!fundingRemittance || !vehicle ||
+      String(vehicle.remittance_id || '') !== String(fundingRemittanceId))) {
+    showToast('برای کسر از ماندهٔ حواله، موتر انتخابی باید به همان حواله وصل باشد.', 'error');
+    return;
+  }
+
+  const now = new Date().toISOString();
+  const transaction = {
+    ...(existing || {}),
+    id: existing?.id || createLocalId(),
+    transaction_type: 'expense',
+    category: 'border_consumption',
+    partner_id: null,
+    customer_invoice_id: null,
+    vehicle_id: vehicleId,
+    ...(fundingRemittanceId || (existing && Object.prototype.hasOwnProperty.call(existing, 'funding_remittance_id'))
+      ? { funding_remittance_id: fundingRemittanceId }
+      : {}),
+    amount: Number(amount.toFixed(2)),
+    transaction_date: transactionDate,
+    description: document.getElementById('borderExpenseDescription').value.trim(),
+    created_at: existing?.created_at || now,
+    updated_at: now,
+    _pending_sync: true,
+  };
+
+  state.dailyTransactions = existing
+    ? state.dailyTransactions.map((item) => item.id === existing.id ? transaction : item)
+    : [transaction, ...state.dailyTransactions];
+  const auditEvent = adminService.createAuditEvent(
+    existing ? 'UPDATE' : 'INSERT', 'daily_transactions', transaction, existing,
+  );
+  const nextAuditEvents = [...(state.localAuditEvents || []), auditEvent];
+  persistLocalData('daily', { [STORAGE_KEYS.AUDIT_EVENTS]: nextAuditEvents });
+  state.localAuditEvents = nextAuditEvents;
+  adminService.renderHistory();
+  document.getElementById('dailyFilterDate').value = transactionDate;
+  document.getElementById('borderExpenseFilterDate').value = transactionDate;
+  resetBorderExpenseForm();
+  render();
+  showToast(existing ? 'مصرف سرحدی ویرایش شد.' : 'مصرف سرحدی ثبت شد.', 'success');
+  syncWithSupabase();
+}
+
+function handleBorderExpenseAction(event) {
+  const button = event.target.closest('[data-border-action]');
+  if (!button) return;
+  const transaction = state.dailyTransactions.find((item) =>
+    String(item.id) === String(button.dataset.id) &&
+    item.transaction_type === 'expense' && item.category === 'border_consumption');
+  if (!transaction) return;
+
+  if (button.dataset.borderAction === 'edit') {
+    if (!ensurePermission('write')) return;
+    document.getElementById('borderExpenseId').value = transaction.id;
+    document.getElementById('borderExpenseAmount').value = transaction.amount;
+    document.getElementById('borderExpenseDate').value = transaction.transaction_date;
+    document.getElementById('borderExpenseVehicleId').value = transaction.vehicle_id || '';
+    document.getElementById('borderExpenseFundingRemittanceId').value = transaction.funding_remittance_id || '';
+    updateBorderExpenseFundingHint();
+    document.getElementById('borderExpenseDescription').value = transaction.description || '';
+    document.getElementById('borderExpenseFilterDate').value = transaction.transaction_date;
+    document.getElementById('borderExpenseSaveButton').textContent = 'ذخیره ویرایش';
+    document.getElementById('borderExpenseCancelEdit').hidden = false;
+    document.getElementById('borderExpenseForm').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    return;
+  }
+
+  if (button.dataset.borderAction !== 'delete' || !ensurePermission('delete')) return;
+  if (!confirm('این مصرف سرحدی از دفتر روزانه حذف شود؟')) return;
+  recordAudit('DELETE', 'daily_transactions', transaction);
+  state.dailyTransactions = state.dailyTransactions.filter((item) => String(item.id) !== String(transaction.id));
+  if (isUuid(transaction.id)) {
+    state.pendingDailyTransactionDeletes = [...new Set([...state.pendingDailyTransactionDeletes, transaction.id])];
+  }
+  saveLocalDailyData();
+  if (document.getElementById('borderExpenseId').value === String(transaction.id)) resetBorderExpenseForm();
+  render();
+  syncWithSupabase();
+}
+
+function handleDailyTransactionSubmit(event) {
+  event.preventDefault();
+  if (!ensurePermission('write')) return;
+  const id = document.getElementById('dailyTransactionId').value;
+  const existing = id ? state.dailyTransactions.find((transaction) => String(transaction.id) === String(id)) : null;
+  if (id && !existing) {
+    showToast('تراکنش برای ویرایش پیدا نشد؛ صفحه را تازه کنید.', 'error');
+    resetDailyTransactionForm();
+    return;
+  }
+  const transactionType = document.getElementById('dailyTransactionType').value;
+  if (!['income', 'expense', 'partner_settlement', 'customer_payment'].includes(transactionType)) return;
+  if ((transactionType === 'partner_settlement' || existing?.transaction_type === 'partner_settlement') && !ensurePermission('settle')) return;
+  const amount = Number(document.getElementById('dailyTransactionAmount').value);
+  const transactionDate = document.getElementById('dailyTransactionDate').value;
+  const vehicleId = document.getElementById('dailyTransactionVehicleId').value || null;
+  const partnerId = transactionType === 'partner_settlement'
+    ? document.getElementById('dailyTransactionPartner').value : null;
+  const customerInvoiceId = transactionType === 'customer_payment' ? document.getElementById('dailyCustomerInvoiceId').value : null;
+  const category = transactionType === 'income' ? 'daily_income'
+    : transactionType === 'expense' ? document.getElementById('dailyTransactionCategory').value
+      : transactionType === 'customer_payment' ? 'customer_payment' : 'partner_settlement';
+  const fundingRemittanceId = transactionType === 'expense'
+    ? document.getElementById('dailyFundingRemittanceId').value || null
+    : null;
+  const linkedVehicle = vehicleId && state.records.find((record) => String(record.id) === String(vehicleId));
+  const fundingRemittance = fundingRemittanceId && getRemittanceById(fundingRemittanceId);
+
+  if (!Number.isFinite(amount) || amount <= 0 || amount > 999999999999.99 || !transactionDate ||
+      (vehicleId && !linkedVehicle)) {
+    showToast('مبلغ و تاریخ معتبر وارد کنید.', 'error');
+    return;
+  }
+  if (fundingRemittanceId && !fundingRemittance) {
+    showToast('حوالهٔ منبع پرداخت پیدا نشد؛ صفحه را تازه کنید.', 'error');
+    return;
+  }
+  if (fundingRemittanceId && linkedVehicle &&
+      String(linkedVehicle.remittance_id || '') !== String(fundingRemittanceId)) {
+    showToast('موتر انتخابی به حوالهٔ منبع این مصرف وصل نیست.', 'error');
+    return;
+  }
+  if (fundingRemittanceId && category === 'border_consumption' && !linkedVehicle) {
+    showToast('برای مصرف سرحدیِ پرداخت‌شده از حواله، موتر همان حواله را انتخاب کنید.', 'error');
+    return;
+  }
+  if (transactionType === 'partner_settlement') {
+    const balance = getPartnerSettlementBalance(partnerId, existing?.id);
+    if (!balance || !isPartnerSettlementAllowed(amount, balance)) {
+      showToast(`مبلغ تسویه از سهم پرداخت‌نشده بیشتر است. حداکثر مبلغ مجاز ${formatNumber(Math.max(0, balance?.outstanding || 0))} می‌باشد.`, 'error');
+      return;
+    }
+  }
+  if (transactionType === 'customer_payment') {
+    const invoice = state.customerInvoices.find((row) => row.id === customerInvoiceId);
+    const summary = invoice && calculateInvoicePaymentSummary(invoice, state.dailyTransactions, existing?.id);
+    if (!summary || !isCustomerPaymentAllowed(amount, summary)) {
+      showToast('فاکتور را انتخاب کنید؛ دریافت نمی‌تواند از ماندهٔ همان فاکتور بیشتر باشد.', 'error');
+      return;
+    }
+  }
+
+  const now = new Date().toISOString();
+  const transaction = {
+    ...(existing || {}),
+    id: existing?.id || createLocalId(),
+    transaction_type: transactionType,
+    category,
+    partner_id: partnerId,
+    customer_invoice_id: customerInvoiceId,
+    vehicle_id: vehicleId,
+    ...(fundingRemittanceId || (existing && Object.prototype.hasOwnProperty.call(existing, 'funding_remittance_id'))
+      ? { funding_remittance_id: fundingRemittanceId }
+      : {}),
+    amount: Number(amount.toFixed(2)),
+    transaction_date: transactionDate,
+    description: document.getElementById('dailyTransactionDescription').value.trim(),
+    created_at: existing?.created_at || now,
+    updated_at: now,
+    _pending_sync: true,
+  };
+  if (existing) {
+    state.dailyTransactions = state.dailyTransactions.map((item) => item.id === existing.id ? transaction : item);
+  } else {
+    state.dailyTransactions.unshift(transaction);
+  }
+  const auditEvent = adminService.createAuditEvent(
+    existing ? 'UPDATE' : 'INSERT', 'daily_transactions', transaction, existing,
+  );
+  const nextAuditEvents = [...(state.localAuditEvents || []), auditEvent];
+  persistLocalData('daily', { [STORAGE_KEYS.AUDIT_EVENTS]: nextAuditEvents });
+  state.localAuditEvents = nextAuditEvents;
+  adminService.renderHistory();
+  document.getElementById('dailyFilterDate').value = transactionDate;
+  resetDailyTransactionForm();
+  render();
+  showToast(existing ? 'تراکنش روزانه ویرایش شد.' : 'تراکنش روزانه ثبت شد.', 'success');
+  syncWithSupabase();
+}
+
+function handleDailyTransactionAction(event) {
+  const button = event.target.closest('[data-daily-action]');
+  if (!button) return;
+  const transaction = state.dailyTransactions.find((item) => String(item.id) === String(button.dataset.id));
+  if (!transaction) return;
+
+  if (button.dataset.dailyAction === 'edit') {
+    if (!ensurePermission(transaction.transaction_type === 'partner_settlement' ? 'settle' : 'write')) return;
+    document.getElementById('dailyTransactionId').value = transaction.id;
+    document.getElementById('dailyTransactionType').value = transaction.transaction_type;
+    updateDailyTransactionForm(transaction.category, transaction.partner_id);
+    document.getElementById('dailyCustomerInvoiceId').value = transaction.customer_invoice_id || '';
+    document.getElementById('dailyTransactionVehicleId').value = transaction.vehicle_id || '';
+    document.getElementById('dailyFundingRemittanceId').value = transaction.funding_remittance_id || '';
+    document.getElementById('dailyTransactionAmount').value = transaction.amount;
+    document.getElementById('dailyTransactionDate').value = transaction.transaction_date;
+    document.getElementById('dailyTransactionDescription').value = transaction.description || '';
+    document.getElementById('dailySaveButton').textContent = 'ذخیره ویرایش';
+    document.getElementById('dailyCancelEdit').hidden = false;
+    updateDailyPartnerHint();
+    updateDailyInvoiceHint();
+    document.getElementById('dailyTransactionForm').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    return;
+  }
+
+  if (button.dataset.dailyAction !== 'delete') return;
+  if (!ensurePermission('delete')) return;
+  const warning = transaction.transaction_type === 'partner_settlement'
+    ? 'این تسویه حذف شود؟ سهم پرداخت‌نشدهٔ شریک دوباره افزایش می‌یابد.'
+    : 'این تراکنش دفتر روزانه حذف شود؟';
+  if (!confirm(warning)) return;
+  recordAudit('DELETE', 'daily_transactions', transaction);
+  state.dailyTransactions = state.dailyTransactions.filter((item) => String(item.id) !== String(transaction.id));
+  if (isUuid(transaction.id)) state.pendingDailyTransactionDeletes.push(transaction.id);
+  saveLocalDailyData();
+  if (document.getElementById('dailyTransactionId').value === transaction.id) resetDailyTransactionForm();
+  render();
+  syncWithSupabase();
+}
+
+function resetDailyTransactionForm() {
+  const form = document.getElementById('dailyTransactionForm');
+  form.reset();
+  document.getElementById('dailyTransactionId').value = '';
+  document.getElementById('dailyTransactionDate').value = getTodayInputDate();
+  document.getElementById('dailyTransactionType').value = 'income';
+  document.getElementById('dailyTransactionVehicleId').value = '';
+  document.getElementById('dailySaveButton').textContent = 'ثبت تراکنش';
+  document.getElementById('dailyCancelEdit').hidden = true;
+  updateDailyTransactionForm();
+}
+
+function getPartnerExcelData() {
+  const periods = getCurrentPeriods();
+  const reports = [
+    ['هفته جاری', getPartnerReport(periods.week)],
+    ['ماه جاری', getPartnerReport(periods.month)],
+  ];
+  const activePeriod = getActivePartnerPeriod();
+  if (state.partnerReportMode === 'custom' && activePeriod) reports.push(['بازه انتخابی', getPartnerReport(activePeriod)]);
+  const rows = reports.map(([label, report]) => {
+    const [share52, share42, share6] = getPartnerShareAmounts(report);
+    return {
+      'بازه گزارش': `${label} (${reportPeriodLabel(report.period)})`,
+      'مفاد خالص': report.companyNetProfit,
+      'مصارف دفتر روزانهٔ پیوندشده': report.companyDailyExpenses,
+      'سهم ۵۲ درصد': share52,
+      'سهم ۴۲ درصد': share42,
+      'سهم ۶ درصد': share6,
+      'مانده حساب شخصی غفران (بدون سهم مفاد)': report.ghBalance,
+      'درآمدهای شخصی': report.personalIncome,
+      'مصارف شخصی': report.personalExpenses,
+    };
+  });
+  return { rows, transactions: state.partnerTransactions.filter((item) => item.partner_id === PERSONAL_PARTNER_ID) };
+}
+
+function getSarafExcelData() {
+  return state.sarafTransactions.map((item) => {
+    const vehicle = state.records.find((record) => String(record.id) === String(item.vehicle_id));
+    const remittance = getRemittanceById(item.remittance_id);
+    return {
+      'شناسه تراکنش': item.id,
+      'کد نوع': item.transaction_type,
+      'نوع تراکنش': item.transaction_type === 'advance' ? 'پیش‌پرداخت صراف' : 'تسویه از حواله',
+      'مبلغ': Number(item.amount) || 0,
+      'تاریخ': item.transaction_date || '',
+      'شماره موتر': vehicle?.plate_number || '',
+      'شناسه موتر': item.vehicle_id || '',
+      'شماره حواله': remittance?.remittance_number || '',
+      'شناسه حواله': item.remittance_id || '',
+      'شرح': item.description || '',
+    };
+  });
+}
+
+function getDailyLedgerExcelData() {
+  const transactions = state.dailyTransactions.map((item) => {
+    const partner = state.partners.find((entry) => String(entry.id) === String(item.partner_id));
+    const vehicle = state.records.find((record) => String(record.id) === String(item.vehicle_id));
+    const fundingRemittance = getRemittanceById(item.funding_remittance_id);
+    return {
+      ...item,
+      vehicleLabel: vehicle?.plate_number || '',
+      fundingRemittanceLabel: fundingRemittance?.remittance_number || '',
+      typeLabel: item.transaction_type === 'income' ? 'درآمد'
+        : item.transaction_type === 'expense' ? 'مصرف'
+          : item.transaction_type === 'customer_payment' ? 'دریافت مشتری' : 'تسویه شریک',
+      categoryLabel: item.transaction_type === 'partner_settlement' ? partner?.name || 'شریک حذف‌شده'
+        : item.transaction_type === 'customer_payment' ? 'دریافت فاکتور مشتری'
+        : item.category === 'border_consumption' ? 'مصرف سرحدی'
+          : item.category === 'other_expense' ? 'مصارف دیگر' : 'درآمد روزانه',
+      partnerName: partner?.name || '',
+    };
+  });
+  const partnerBalances = state.partners.map((partner) => {
+    const balance = getPartnerSettlementBalance(partner.id);
+    return {
+      'شریک': partner.name,
+      'درصد سهم': Number(partner.share_percent) || 0,
+      'سهم از مفاد ثبت‌شده': balance.earned,
+      'تسویه‌های ثبت‌شده': balance.paid,
+      'سهم پرداخت‌نشده': balance.outstanding,
+    };
+  });
+  return {
+    transactions,
+    partnerBalances,
+    periodReports: getDailyPeriodReports(),
+    remittanceCashPeriodReports: getRemittanceCashPeriodExcelRows(),
+  };
+}
+
+function getRemittanceCashPeriodExcelRows() {
+  return createRemittanceCashPeriodExcelRows({
+    periods: getCurrentPeriods(),
+    selectedPeriod: state.remittanceCashPeriod,
+    remittances: state.remittances,
+    records: state.records,
+    dailyTransactions: state.dailyTransactions,
+    sarafTransactions: state.sarafTransactions,
+    formatPeriodLabel: (period) => `${period.label} (${reportPeriodLabel(period)})`,
+  });
+}
+
+function getDailyPeriodReports() {
+  const periods = getCurrentPeriods();
+  return [periods.week, periods.month].map((period) => {
+    const totals = calculateDailyLedgerSummary(state.dailyTransactions.filter((row) => {
+      const date = parseReportDate(row.transaction_date);
+      return date && date >= period.start && date <= period.end;
+    }));
+    return { 'بازه': `${period.label} (${reportPeriodLabel(period)})`, 'درآمد': totals.income,
+      'دریافت مشتری': totals.customerPayments, 'مصارف': totals.expenses, 'مصرف سرحدی': totals.borderConsumption,
+      'تسویه شرکا': totals.settlements, 'خالص نقدی': totals.cashNet };
+  });
+}
+
+function getRemittanceCashPeriodReports() {
+  if (!state.remittanceCashPeriod) return [];
+  return calculateRemittanceCashPeriodReports({
+    period: state.remittanceCashPeriod,
+    remittances: state.remittances,
+    records: state.records,
+    dailyTransactions: state.dailyTransactions,
+    sarafTransactions: state.sarafTransactions,
+  });
+}
+
+function renderRemittanceCashPeriodReports() {
+  const body = document.getElementById('remittanceCashPeriodReportsBody');
+  if (!body) return;
+
+  const selectedPeriodLabel = state.remittanceCashPeriod
+    ? reportPeriodLabel(state.remittanceCashPeriod)
+    : '';
+  document.getElementById('remittanceCashPeriodLabel').textContent = selectedPeriodLabel
+    ? `بازهٔ گزارش: ${selectedPeriodLabel}` : '';
+  body.innerHTML = renderRemittanceCashPeriodReportRows(getRemittanceCashPeriodReports(), {
+    formatNumber,
+    escapeHtml,
+    formatPeriodLabel: (period) => `${period.label} (${reportPeriodLabel(period)})`,
+  });
+}
+
+function syncRemittanceCashPeriodControls() {
+  const month = getCurrentPeriods().month;
+  state.remittanceCashPeriodStart ||= reportDateToISO(month.start);
+  state.remittanceCashPeriodEnd ||= reportDateToISO(month.end);
+  document.getElementById('remittanceCashPeriodStart').value = state.remittanceCashPeriodStart;
+  document.getElementById('remittanceCashPeriodEnd').value = state.remittanceCashPeriodEnd;
+  state.remittanceCashPeriod = createCustomPeriod(
+    state.remittanceCashPeriodStart,
+    state.remittanceCashPeriodEnd,
+  );
+  renderRemittanceCashSavedPeriods();
+}
+
+function renderRemittanceCashSavedPeriods() {
+  const select = document.getElementById('remittanceCashSavedPeriodSelect');
+  if (!select) return;
+  const selectedId = state.selectedRemittanceCashSavedPeriodId;
+  select.innerHTML = '<option value="">انتخاب بازه</option>' + state.remittanceCashSavedPeriods
+    .map((range) => `<option value="${escapeHtml(range.id)}">${escapeHtml(range.name)}</option>`)
+    .join('');
+  select.value = state.remittanceCashSavedPeriods.some((range) => range.id === selectedId) ? selectedId : '';
+  const selected = state.remittanceCashSavedPeriods.find((range) => range.id === select.value);
+  document.getElementById('btnRenameRemittanceCashPeriod').disabled = !selected;
+  document.getElementById('btnDeleteRemittanceCashPeriod').disabled = !selected;
+  if (selected && document.activeElement !== document.getElementById('remittanceCashSavedPeriodName')) {
+    document.getElementById('remittanceCashSavedPeriodName').value = selected.name;
+  }
+}
+
+function persistRemittanceCashSavedPeriods(periods) {
+  state.remittanceCashSavedPeriods = periods;
+  try {
+    persistLocalData({
+      [STORAGE_KEYS.REMITTANCE_CASH_SAVED_PERIODS]: periods,
+    });
+    return true;
+  } catch (error) {
+    renderRemittanceCashSavedPeriods();
+    if (!error?.localStorageWriteFailure) throw error;
+    return false;
+  }
+}
+
+function handleRemittanceCashSavedPeriodSelect(event) {
+  const selectedId = event.currentTarget.value;
+  const selected = state.remittanceCashSavedPeriods.find((range) => range.id === selectedId);
+  state.selectedRemittanceCashSavedPeriodId = selected?.id || '';
+  renderRemittanceCashSavedPeriods();
+  if (!selected) return;
+
+  document.getElementById('remittanceCashPeriodStart').value = selected.start;
+  document.getElementById('remittanceCashPeriodEnd').value = selected.end;
+  applyRemittanceCashPeriod();
+}
+
+function saveRemittanceCashSavedPeriod() {
+  if (!ensurePermission('write') || !applyRemittanceCashPeriod()) return;
+  const name = document.getElementById('remittanceCashSavedPeriodName').value;
+  let range;
+  try {
+    range = createSavedDateRange({
+      id: createLocalId(),
+      name,
+      start: state.remittanceCashPeriodStart,
+      end: state.remittanceCashPeriodEnd,
+    }, state.remittanceCashSavedPeriods);
+  } catch (error) {
+    showToast(error.message, 'error');
+    return;
+  }
+  if (!persistRemittanceCashSavedPeriods([...state.remittanceCashSavedPeriods, range])) return;
+  state.selectedRemittanceCashSavedPeriodId = range.id;
+  renderRemittanceCashSavedPeriods();
+  showToast('بازهٔ تاریخ ذخیره شد.', 'success');
+}
+
+function renameRemittanceCashSavedPeriod() {
+  if (!ensurePermission('write')) return;
+  const selectedId = document.getElementById('remittanceCashSavedPeriodSelect').value;
+  if (!selectedId) return;
+  try {
+    const periods = renameSavedDateRange(
+      state.remittanceCashSavedPeriods,
+      selectedId,
+      document.getElementById('remittanceCashSavedPeriodName').value,
+    );
+    if (!persistRemittanceCashSavedPeriods(periods)) return;
+    renderRemittanceCashSavedPeriods();
+    showToast('نام بازه تغییر کرد.', 'success');
+  } catch (error) {
+    showToast(error.message, 'error');
+  }
+}
+
+function deleteRemittanceCashSavedPeriod() {
+  if (!ensurePermission('write')) return;
+  const selectedId = document.getElementById('remittanceCashSavedPeriodSelect').value;
+  const selected = state.remittanceCashSavedPeriods.find((range) => range.id === selectedId);
+  if (!selected || !confirm(`بازهٔ «${selected.name}» حذف شود؟`)) return;
+  if (!persistRemittanceCashSavedPeriods(removeSavedDateRange(state.remittanceCashSavedPeriods, selectedId))) return;
+  state.selectedRemittanceCashSavedPeriodId = '';
+  document.getElementById('remittanceCashSavedPeriodName').value = '';
+  renderRemittanceCashSavedPeriods();
+  showToast('بازهٔ ذخیره‌شده حذف شد.', 'success');
+}
+
+function applyRemittanceCashPeriod() {
+  const startInput = document.getElementById('remittanceCashPeriodStart');
+  const endInput = document.getElementById('remittanceCashPeriodEnd');
+  const startController = getDateFieldController(startInput);
+  const endController = getDateFieldController(endInput);
+  const startISO = startController?.validate() || null;
+  const endISO = endController?.validate() || null;
+  const period = startISO && endISO ? createCustomPeriod(startISO, endISO) : null;
+  const error = document.getElementById('remittanceCashPeriodError');
+  const errorText = !startISO || !endISO
+    ? 'تاریخ آغاز و پایان را به شکل معتبر شمسی وارد کنید.'
+    : !period ? 'تاریخ آغاز باید پیش از یا برابر تاریخ پایان باشد.' : '';
+
+  state.remittanceCashPeriodStart = startISO || startInput.value;
+  state.remittanceCashPeriodEnd = endISO || endInput.value;
+  state.remittanceCashPeriod = period;
+  error.textContent = errorText;
+  error.hidden = !errorText;
+  renderRemittanceCashPeriodReports();
+  return Boolean(period);
+}
+
+function handleValidatedExcelExport() {
+  if (!applyRemittanceCashPeriod()) return;
+  excelService.handleExcelExport();
+}
+
+function printRemittanceCashPeriodReport() {
+  if (!applyRemittanceCashPeriod()) return;
+
+  const clearPrintMode = () => document.body.classList.remove('print-remittance-cash-report');
+  document.body.classList.add('print-remittance-cash-report');
+  window.addEventListener('afterprint', clearPrintMode, { once: true });
+  window.print();
+}
+
+function renderKPIs() {
+  const totalTrucks = state.records.length;
+  const activeTrucks = state.records.filter(r => r.stage !== 'حواله شد').length;
+
+  const totals = calculateRemittanceTotals(
+    state.remittances,
+    state.records,
+    state.dailyTransactions,
+  );
+  const totalRemittance = totals.totalAmount;
+  const totalExpenses = totals.totalExpenses + totals.dailyExpenseDeduction;
+  const totalProfit = totals.netProfit;
+
+  document.getElementById('kpiTotalTrucks').textContent = formatNumber(totalTrucks);
+  document.getElementById('kpiStageActive').textContent = formatNumber(activeTrucks);
+  document.getElementById('kpiTotalRemittance').textContent = formatNumber(totalRemittance);
+  document.getElementById('kpiTotalExpenses').textContent = formatNumber(totalExpenses);
+  
+  const profitEl = document.getElementById('kpiTotalProfit');
+  profitEl.textContent = formatNumber(totalProfit);
+  profitEl.style.color = totalProfit >= 0 ? '#10b981' : '#f43f5e';
+
+  const split = getPartnerSplit();
+  const partnerShareSummary = document.getElementById('partnerShareSummary');
+  partnerShareSummary.textContent = split
+    ? `اول: ${formatNumber(totalProfit * split.p1 / 100)} | دوم: ${formatNumber(totalProfit * split.p2 / 100)} | سوم: ${formatNumber(totalProfit * split.p3 / 100)}`
+    : 'درصد سهم شرکا را در تنظیمات وارد کنید';
+}
+
+function renderRemittanceOptions() {
+  const select = document.getElementById('inpRemittanceId');
+  if (select) {
+    const selected = select.value;
+    select.innerHTML = '<option value="">بدون حواله</option>' + state.remittances
+      .slice()
+      .sort((a, b) => String(b.remittance_date || '').localeCompare(String(a.remittance_date || '')))
+      .map((remittance) => `<option value="${escapeHtml(remittance.id)}">${escapeHtml(remittance.remittance_number)}${remittance.remittance_date ? ` — ${escapeHtml(remittance.remittance_date)}` : ''}</option>`)
+      .join('');
+    if (state.remittances.some((item) => String(item.id) === String(selected))) select.value = selected;
+  }
+  renderDailyFundingRemittanceOptions();
+  renderDailyVehicleOptions();
+}
+
+function renderDailyFundingRemittanceOptions() {
+  const select = document.getElementById('dailyFundingRemittanceId');
+  if (!select) return;
+  const selected = select.value;
+  select.innerHTML = '<option value="">از صندوق دیگر / بدون پیوند به حواله</option>' + state.remittances
+    .slice()
+    .sort((a, b) => String(b.remittance_date || '').localeCompare(String(a.remittance_date || '')))
+    .map((remittance) =>
+      `<option value="${escapeHtml(remittance.id)}">${escapeHtml(remittance.remittance_number || '—')}</option>`)
+    .join('');
+  if (state.remittances.some((item) => String(item.id) === String(selected))) {
+    select.value = selected;
+  }
+}
+
+function renderDailyVehicleOptions() {
+  const optionMarkup = '<option value="">بدون پیوند به موتر</option>' + state.records
+    .slice()
+    .sort((a, b) => String(a.plate_number || '').localeCompare(String(b.plate_number || '')))
+    .map((record) => {
+      const label = [record.plate_number, record.customer_name].filter(Boolean).join(' — ') || 'موتر';
+      return `<option value="${escapeHtml(record.id)}">${escapeHtml(label)}</option>`;
+    })
+    .join('');
+  for (const id of ['dailyTransactionVehicleId', 'borderExpenseVehicleId']) {
+    const select = document.getElementById(id);
+    if (!select) continue;
+    const selected = select.value;
+    select.innerHTML = optionMarkup;
+    if (state.records.some((record) => String(record.id) === String(selected))) select.value = selected;
+  }
+}
+
+function renderRemittanceSummary() {
+  const tbody = document.getElementById('remittanceSummaryBody');
+  const empty = document.getElementById('remittanceSummaryEmpty');
+  if (!tbody || !empty) return;
+  tbody.innerHTML = '';
+  empty.hidden = state.remittances.length > 0;
+  state.remittances.forEach((remittance) => {
+    const summary = calculateRemittanceSummary(
+      remittance, state.records, state.dailyTransactions,
+    );
+    const cashPosition = calculateRemittanceCashPosition(
+      remittance.id, summary.totalAmount, state.dailyTransactions, state.sarafTransactions,
+    );
+    const row = document.createElement('tr');
+    row.innerHTML = `<td><a href="./remittances.html" class="table-link">${escapeHtml(remittance.remittance_number || '—')}</a></td>
+      <td>${formatNumber(summary.truckCount)}</td><td class="number-col">${formatNumber(summary.totalAmount)}</td>
+      <td class="number-col">${formatNumber(getRemittanceSarafDeduction(remittance.id, state.sarafTransactions))}</td>
+      <td class="number-col">${formatNumber(summary.totalAmount - getRemittanceSarafDeduction(remittance.id, state.sarafTransactions))}</td>
+      <td class="number-col">${formatNumber(cashPosition.fundedExpensesPaid)}</td>
+      <td class="number-col ${cashPosition.availableCash >= 0 ? 'profit-positive' : 'profit-negative'}">${formatNumber(cashPosition.availableCash)}</td>
+      <td class="number-col">${formatNumber(summary.totalExpenses)}</td>
+      <td class="number-col">${formatNumber(summary.dailyExpenseDeduction)}</td>
+      <td class="number-col ${summary.netProfit >= 0 ? 'profit-positive' : 'profit-negative'}">${formatNumber(summary.netProfit)}</td>`;
+    tbody.appendChild(row);
+  });
+}
+
+function renderRemittanceManager() {
+  const tbody = document.getElementById('remittancesTableBody');
+  const empty = document.getElementById('remittancesEmpty');
+  if (!tbody || !empty) return;
+  tbody.innerHTML = '';
+  empty.hidden = state.remittances.length > 0;
+  state.remittances
+    .slice()
+    .sort((a, b) => String(b.remittance_date || '').localeCompare(String(a.remittance_date || '')))
+    .forEach((remittance) => {
+      const summary = calculateRemittanceSummary(
+        remittance, state.records, state.dailyTransactions,
+      );
+      const sarafDeduction = getRemittanceSarafDeduction(remittance.id, state.sarafTransactions);
+      const cashPosition = calculateRemittanceCashPosition(
+        remittance.id, summary.totalAmount, state.dailyTransactions, state.sarafTransactions,
+      );
+      const vehicleBreakdown = summary.records.map((record) => {
+        const vehicleName = [record.plate_number, record.customer_name].filter(Boolean).join(' — ') || 'موتر';
+        const netProfit = Number(record.net_profit) || 0;
+        const profitClass = netProfit >= 0 ? 'profit-positive' : 'profit-negative';
+        return `<div>${escapeHtml(vehicleName)} — <span class="${profitClass}">مفاد خالص: ${formatNumber(netProfit)}</span>
+          <small class="form-hint">مصرف دفتر روزانه: ${formatNumber(record.dailyExpenseDeduction || 0)}</small></div>`;
+      }).join('') || '—';
+      const row = document.createElement('tr');
+      row.innerHTML = `<td><strong>${escapeHtml(remittance.remittance_number || '—')}</strong></td>
+        <td>${escapeHtml(remittance.remittance_date || '—')}</td><td>${escapeHtml(remittance.sender_name || '—')}</td>
+        <td>${escapeHtml(remittance.receiver_name || '—')}</td><td>${formatNumber(summary.truckCount)}</td>
+        <td class="number-col">${formatNumber(summary.totalAmount)}</td><td class="number-col">${formatNumber(sarafDeduction)}</td>
+        <td class="number-col">${formatNumber(summary.totalAmount - sarafDeduction)}</td>
+        <td class="number-col">${formatNumber(cashPosition.fundedExpensesPaid)}</td>
+        <td class="number-col ${cashPosition.availableCash >= 0 ? 'profit-positive' : 'profit-negative'}">${formatNumber(cashPosition.availableCash)}</td>
+        <td class="number-col">${formatNumber(summary.totalExpenses)}</td>
+        <td class="number-col">${formatNumber(summary.dailyExpenseDeduction)}</td>
+        <td class="number-col ${summary.netProfit >= 0 ? 'profit-positive' : 'profit-negative'}">${formatNumber(summary.netProfit)}</td>
+        <td class="related-plates">${vehicleBreakdown}</td>
+        <td><div class="row-actions"><button type="button" class="action-btn" data-remittance-action="edit" data-id="${escapeHtml(remittance.id)}">ویرایش</button>
+        <button type="button" class="action-btn delete" data-permission="delete" data-remittance-action="delete" data-id="${escapeHtml(remittance.id)}">حذف</button></div></td>`;
+      tbody.appendChild(row);
+    });
+}
+
+function handleRemittanceTableAction(event) {
+  const button = event.target.closest('[data-remittance-action]');
+  if (!button) return;
+  const remittance = getRemittanceById(button.dataset.id);
+  if (!remittance) return;
+  if (button.dataset.remittanceAction === 'edit') openRemittanceModal(remittance);
+  if (button.dataset.remittanceAction === 'delete') deleteRemittance(remittance.id);
+}
+
+function renderTable() {
+  const tbody = document.getElementById('recordsTableBody');
+  const emptyState = document.getElementById('emptyState');
+  tbody.innerHTML = '';
+
+  if (state.filteredRecords.length === 0) {
+    emptyState.style.display = 'flex';
+    return;
+  }
+  emptyState.style.display = 'none';
+
+  state.filteredRecords.forEach(record => {
+    const tr = document.createElement('tr');
+
+    const stageClass = getStageClassName(record.stage);
+    const remittance = state.remittances.find((item) => String(item.id) === String(record.remittance_id));
+    const adjustedRecord = remittance
+      ? calculateRemittanceSummary(remittance, state.records, state.dailyTransactions)
+        .records.find((item) => String(item.id) === String(record.id)) || record
+      : record;
+    const displayedProfit = Number(adjustedRecord.net_profit) || 0;
+    const profitClass = displayedProfit >= 0 ? 'profit-positive' : 'profit-negative';
+
+    tr.innerHTML = `
+      <td><strong>${escapeHtml(record.plate_number)}</strong></td>
+      <td>${escapeHtml(record.container_number || '-')}</td>
+      <td>${escapeHtml(record.customer_name)}</td>
+      <td><span class="stage-tag ${stageClass}">${escapeHtml(record.stage || 'پیش‌ورودی')}</span></td>
+      <td>${escapeHtml(record.pre_entry_date || '-')}</td>
+      <td>${escapeHtml(record.remittance_number || '-')}</td>
+      <td class="number-col">${formatNumber(record.truck_commission)}</td>
+      <td class="number-col">${formatNumber(record.remittance)}</td>
+      <td class="number-col">${formatNumber(record.total_expenses)}</td>
+      <td class="number-col ${profitClass}">${formatNumber(displayedProfit)}</td>
+      <td class="action-cell">
+        <div class="row-actions">
+          <button type="button" class="action-btn" title="ویرایش" data-record-action="edit" data-id="${escapeHtml(record.id)}">
+            <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+            </svg>
+          </button>
+          <button type="button" class="action-btn delete" title="حذف" data-permission="delete" data-record-action="delete" data-id="${escapeHtml(record.id)}">
+            <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+            </svg>
+          </button>
+        </div>
+      </td>
+    `;
+    tbody.appendChild(tr);
+  });
+}
+
+window.editRecord = function(id) {
+  const rec = state.records.find(r => r.id === id);
+  if (rec) openRecordModal(rec);
+};
+
+window.deleteRecord = deleteRecord;
+
+function getStageClassName(stage) {
+  switch (stage) {
+    case 'حواله شد': return 'stage-remittance';
+    case 'ترخیص': return 'stage-clearance';
+    case 'ورود به گمرک': return 'stage-customs';
+    case 'سرحد': return 'stage-border';
+    default: return 'stage-pre-entry';
+  }
+}
+
+function normalizeKey(str) {
+  return (str || '').toString().trim().toLowerCase();
+}
+
+// Supabase Auth is shared with the login page and RLS uses app_metadata.authorized.
+function checkSupabaseSession(user) {
+  state.user = user;
+  updateSyncUI(true, 'متصل: ' + (user.email || 'کاربر مجاز'));
+  const status = document.getElementById('authStatusText');
+  if (status) status.textContent = 'متصل به حساب (' + (user.email || 'کاربر مجاز') + ')';
+}
+
+function syncWithSupabase(manualAlert = false) {
+  if (state.restoreInProgress) return Promise.resolve(false);
+  if (state.syncInFlight) {
+    state.syncRequested = true;
+    state.syncManualRequested ||= manualAlert;
+    return state.syncInFlight;
+  }
+  state.syncInFlight = (async () => {
+    let result = false;
+    do {
+      state.syncRequested = false;
+      const alert = manualAlert || state.syncManualRequested;
+      state.syncManualRequested = false;
+      result = await performSupabaseSync(alert);
+      manualAlert = false;
+    } while (state.syncRequested);
+    return result;
+  })().finally(() => { state.syncInFlight = null; });
+  return state.syncInFlight;
+}
+
+async function flushDailyDeletes() {
+  for (const id of state.pendingDailyTransactionDeletes.slice()) {
+    const { error } = await state.supabaseClient.from(DAILY_TRANSACTIONS_TABLE).delete().eq('id', id);
+    if (error) throw error;
+    state.pendingDailyTransactionDeletes = state.pendingDailyTransactionDeletes.filter((item) => item !== id);
+    saveLocalDailyData();
+  }
+}
+
+async function checkSyncRevisionMigration(client) {
+  for (const table of VERSIONED_SYNC_TABLES) {
+    const { error } = await client.from(table).select('sync_revision').limit(1);
+    if (error) return { ok: false, table, error };
+  }
+  return { ok: true };
+}
+
+async function performSupabaseSync(manualAlert = false) {
+  if (navigator.onLine === false) {
+    updateSyncUI(false, state.localStorageFailedKeys.size
+      ? 'ذخیرهٔ محلی ناموفق بود؛ ثبت تازه در صف ارسال نیست'
+      : 'آفلاین؛ ثبت‌ها در این دستگاه محفوظ و منتظر ارسال‌اند');
+    return false;
+  }
+  if (!state.supabaseClient || !state.user) {
+    if (manualAlert) {
+      showToast('برای همگام‌سازی ابتدا از بخش تنظیمات وارد حساب Supabase شوید.', 'error');
+    }
+    return false;
+  }
+
+  try {
+    const verified = await requireAuthorizedUser({ allowOffline: false, redirect: false });
+    if (!verified) {
+      updateSyncUI(false, 'ارسال متوقف است؛ اتصال یا ورود معتبر را بررسی کنید. ثبت‌های محلی محفوظ‌اند');
+      return false;
+    }
+    state.user = verified;
+    const revisionCheck = await checkSyncRevisionMigration(state.supabaseClient);
+    if (!revisionCheck.ok) {
+      const missingRevision = /sync_revision/i.test(String(revisionCheck.error?.message || '')) &&
+        /(column|schema cache|could not find|does not exist)/i.test(String(revisionCheck.error?.message || ''));
+      const message = missingRevision
+        ? 'ثبت‌های محلی محفوظ‌اند؛ migration نسخه‌بندی همگام‌سازی در Supabase اجرا نشده است'
+        : 'نسخه‌بندی همگام‌سازی بررسی نشد؛ اتصال و دسترسی جدول‌ها را بررسی کنید';
+      updateSyncUI(false, message);
+      if (manualAlert) {
+        showToast(missingRevision
+          ? 'برای جلوگیری از بازنویسی، پس از پشتیبان migration 20261102123000_sync_revision_conflicts.sql را در Supabase اجرا کنید. ثبت‌های محلی پاک نمی‌شوند.'
+          : 'بررسی نسخه‌بندی ناکام شد؛ هیچ ثبت مالی به سرور فرستاده نشد و ثبت‌های محلی محفوظ‌اند.', 'error');
+      }
+      return false;
+    }
+
+    let parentsSynced = true;
+    for (const id of state.pendingRecordDeletes.slice()) {
+      const { error } = await supabase.from(SUPABASE_TABLE).delete().eq('id', id);
+      if (error) throw error;
+      state.pendingRecordDeletes = state.pendingRecordDeletes.filter((item) => item !== id);
+      saveLocalRecords();
+    }
+    for (const id of state.pendingRemittanceDeletes.slice()) {
+      const { error } = await supabase.from(REMITTANCES_TABLE).delete().eq('id', id);
+      if (error) throw error;
+      state.pendingRemittanceDeletes = state.pendingRemittanceDeletes.filter((pendingId) => pendingId !== id);
+      saveLocalRemittances();
+    }
+    const remoteRemittances = await fetchAllRows(supabase, REMITTANCES_TABLE);
+
+    // Compare revisions before keeping local edits; matching numbers also
+    // reconcile offline remittances to the server's canonical ID.
+    const localRemittances = state.remittances.slice();
+    state.remittances = mergeSyncedRows(
+      (remoteRemittances || []).map((row) => ({ ...row, total_amount: Number(row.total_amount) || 0 })),
+      localRemittances,
+      state.pendingRemittanceDeletes,
+      {
+        matches: (remote, local) => {
+          const remoteNumber = normalizeRemittanceNumber(remote.remittance_number);
+          const localNumber = normalizeRemittanceNumber(local.remittance_number);
+          return remote.id === local.id || Boolean(remoteNumber && remoteNumber === localNumber);
+        },
+      },
+    );
+    for (const local of localRemittances) {
+      const match = state.remittances.find((remote) =>
+        remote.id === local.id ||
+        Boolean(normalizeRemittanceNumber(remote.remittance_number) &&
+          normalizeRemittanceNumber(remote.remittance_number) === normalizeRemittanceNumber(local.remittance_number)));
+      if (match) {
+        const oldId = local.id;
+        for (const record of state.records) {
+          if (record.remittance_id === oldId) {
+            if (record.remittance_id !== match.id) record._pending_sync = true;
+            record.remittance_id = match.id;
+            record.remittance_number = match.remittance_number;
+            record.remittance_date = match.remittance_date || '';
+          }
+        }
+        for (const transaction of state.sarafTransactions) {
+          if (transaction.remittance_id === oldId) {
+            transaction.remittance_id = match.id;
+            transaction._pending_sync = true;
+          }
+        }
+        for (const transaction of state.dailyTransactions) {
+          if (transaction.funding_remittance_id === oldId) {
+            transaction.funding_remittance_id = match.id;
+            transaction._pending_sync = true;
+          }
+        }
+        saveLocalDailyData();
+      } else if (!match && local._pending_sync !== false && !state.pendingRemittanceDeletes.includes(local.id)) {
+        state.remittances.push(local);
+      }
+    }
+
+    // Fetch the shared vehicle table after its parent remittances are available.
+    const remoteRows = await fetchAllRows(state.supabaseClient, SUPABASE_TABLE);
+
+    // Merge remote rows into local state, matching vehicles independently of a remittance.
+    const removedSample = state.records.some(record => record.is_sample_record);
+    state.records = state.records.filter(record => !record.is_sample_record);
+    state.remittances = state.remittances.filter((remittance) => !remittance.is_sample_record);
+    const remoteRecords = (remoteRows || []).map((remote) => {
+      const parsedRemote = recordFromSupabase(remote);
+      const linkedRemittance = getRemittanceById(parsedRemote.remittance_id) || state.remittances.find((item) =>
+        normalizeRemittanceNumber(item.remittance_number) === normalizeRemittanceNumber(parsedRemote.remittance_number));
+      if (linkedRemittance) {
+        parsedRemote.remittance_id = linkedRemittance.id;
+        parsedRemote.remittance_number = linkedRemittance.remittance_number;
+        parsedRemote.remittance_date = linkedRemittance.remittance_date || parsedRemote.remittance_date || '';
+      } else {
+        parsedRemote.remittance_number = '';
+        parsedRemote.remittance_date = '';
+      }
+      parsedRemote.stage = computeRecordValues(parsedRemote).stage;
+      return parsedRemote;
+    });
+    const localRecords = state.records.filter((record) => !record.is_sample_record);
+    const matchesVehicle = (remote, local) => {
+      const plate = normalizeKey(local.plate_number);
+      const customer = normalizeKey(local.customer_name);
+      return remote.id === local.id || Boolean(plate && customer &&
+        plate === normalizeKey(remote.plate_number) &&
+        normalizeKey(local.pre_entry_date) === normalizeKey(remote.pre_entry_date) &&
+        customer === normalizeKey(remote.customer_name));
+    };
+    for (const local of localRecords) {
+      const remote = remoteRecords.find((item) => matchesVehicle(item, local));
+      if (remote && local.id !== remote.id) reconcileVehicleId(local.id, remote.id);
+    }
+    state.records = mergeSyncedRows(
+      remoteRecords,
+      localRecords,
+      state.pendingRecordDeletes,
+      { matches: matchesVehicle },
+    );
+    if (removedSample || (remoteRows && remoteRows.length > 0) || (remoteRemittances && remoteRemittances.length > 0)) {
+      saveRecordsAndRemittances();
+      render();
+    }
+
+    refreshRemittanceTotals();
+    // Push parent remittances first so every truck can safely store its remittance_id.
+    for (const remittance of state.remittances.slice()) {
+      if (!(await syncRemittanceToSupabase(remittance))) parentsSynced = false;
+    }
+
+    // Upload local vehicles after parent IDs have been reconciled.
+    for (const localRec of state.records) {
+      if (localRec.is_sample_record) continue;
+      if (!(await syncRecordToSupabase(localRec, false))) parentsSynced = false;
+    }
+    const partnersSynced = await syncPartnerDataWithSupabase(false);
+    const sarafSynced = await syncSarafDataWithSupabase(false);
+    let invoicesSynced = false;
+    let dailySynced = false;
+    try {
+      await flushDailyDeletes();
+      invoicesSynced = await customerService.syncInvoices();
+      dailySynced = await syncDailyTransactionsWithSupabase(false);
+    } catch (error) {
+      console.error('Customer accounts sync failed', error);
+      updateSyncUI(false, 'حساب مشتریان محلی است؛ اتصال و migration را بررسی کنید');
+    }
+    const historySynced = await adminService.syncHistory();
+    saveAllData();
+    render();
+    const allSynced = parentsSynced && partnersSynced && sarafSynced && invoicesSynced && dailySynced && historySynced;
+    const storageReady = state.localStorageFailedKeys.size === 0;
+    const conflictCount = collectSyncConflicts(state).length;
+    const success = allSynced && storageReady;
+    updateSyncUI(success, !storageReady
+      ? 'ذخیرهٔ محلی ناموفق بود؛ ثبت تازه در صف ارسال نیست'
+      : conflictCount
+        ? `${conflictCount} تعارض همگام‌سازی؛ نسخه‌ها را بررسی و انتخاب کنید`
+      : success ? 'همگام با سرور' : 'بعضی ثبت‌ها محلی‌اند؛ اتصال، دسترسی و migration را بررسی کنید');
+
+    if (manualAlert && !success) {
+      showToast(!storageReady
+        ? 'ذخیرهٔ محلی ناموفق بود؛ ثبت تازه در صف ارسال نیست. پشتیبان بگیرید و فضای دستگاه را خالی کنید.'
+        : 'همگام‌سازی کامل نشد؛ ثبت‌های محلی حفظ شده‌اند. اتصال، دسترسی و migration جدول‌ها را بررسی کنید.', 'error');
+    } else if (manualAlert) {
+      showToast('همگام‌سازی با موفقیت انجام شد.', 'success');
+    }
+    return success;
+  } catch (err) {
+    console.error('Sync failed', err);
+    updateSyncUI(false, err?.localStorageWriteFailure || state.localStorageFailedKeys.size
+      ? 'ذخیرهٔ محلی ناموفق بود؛ ثبت تازه در صف ارسال نیست'
+      : 'ثبت‌ها محلی‌اند؛ همگام‌سازی با سرور کامل نشد');
+    if (manualAlert) showToast('خطا در همگام‌سازی داده‌ها.', 'error');
+    return false;
+  }
+}
+
+async function resolveSyncConflict(conflict, choice) {
+  const config = SYNC_CONFLICT_TABLES[conflict.collection];
+  if (!config || !state.supabaseClient) {
+    return { ok: false, message: 'اتصال سرور برای حل تعارض در دسترس نیست؛ هر دو نسخه محفوظ‌اند.' };
+  }
+  const rows = state[conflict.collection];
+  const index = rows.findIndex((item) => String(item.id) === String(conflict.row.id));
+  const row = rows[index];
+  if (!row?._sync_conflict) {
+    return { ok: false, message: 'این تعارض دیگر موجود نیست؛ فهرست تازه شد.' };
+  }
+
+  if (choice === 'server') {
+    if (navigator.onLine === false) {
+      return { ok: false, message: 'برای انتخاب نسخهٔ سرور، اینترنت را وصل کنید؛ نسخهٔ این دستگاه محفوظ است.' };
+    }
+    if (conflict.collection === 'records' && !row._sync_conflict.remoteRow &&
+      hasLinkedVehicleEntries(row.id)) {
+      return { ok: false, message: 'این موتر ثبت‌های وابسته دارد؛ پیش از پذیرفتن حذف سرور، پیوند آن ثبت‌ها را بررسی کنید.' };
+    }
+
+    const { data, error } = await state.supabaseClient.from(config.table)
+      .select('*').eq('id', row.id).maybeSingle();
+    if (error) {
+      return { ok: false, message: 'نسخهٔ تازهٔ سرور خوانده نشد؛ هیچ‌کدام از نسخه‌ها حذف نشد.' };
+    }
+
+    const previousRemote = row._sync_conflict.remoteRow;
+    const expectedRevision = normalizeSyncRevision(previousRemote?.sync_revision);
+    const currentRevision = normalizeSyncRevision(data?.sync_revision);
+    if (Boolean(data) !== (expectedRevision !== null) || currentRevision !== expectedRevision) {
+      const latest = data ? normalizeRemoteSyncRow(conflict.collection, data) : null;
+      markSyncConflict(row, latest, latest ? 'remote_changed' : 'remote_deleted');
+      config.save();
+      render();
+      return { ok: false, message: 'نسخهٔ سرور دوباره تغییر کرده است؛ نسخهٔ تازه را با نسخهٔ این دستگاه مقایسه کنید.' };
+    }
+
+    if (data) {
+      state[conflict.collection][index] = normalizeRemoteSyncRow(conflict.collection, data);
+    } else {
+      state[conflict.collection] = rows.filter((item) => item !== row);
+      if (conflict.collection === 'remittances') unlinkLocalRemittance(row.id);
+    }
+    config.save();
+    saveAllData();
+    render();
+    return { ok: true, message: 'نسخهٔ سرور انتخاب شد؛ نسخهٔ محلی جایگزین شد.' };
+  }
+
+  if (choice !== 'local') {
+    return { ok: false, message: 'انتخاب نسخه شناخته نشد؛ هر دو نسخه محفوظ‌اند.' };
+  }
+
+  const remote = row._sync_conflict.remoteRow;
+  row._sync_base_revision = normalizeSyncRevision(remote?.sync_revision);
+  delete row._sync_conflict;
+  row._pending_sync = true;
+  config.save();
+  render();
+  const synced = await syncWithSupabase();
+  const current = state[conflict.collection].find((item) => String(item.id) === String(row.id));
+  if (current?._sync_conflict) {
+    return { ok: false, message: 'سرور دوباره تغییر کرده؛ تعارض تازه برای بررسی نگه داشته شد.' };
+  }
+  return {
+    ok: true,
+    message: synced && !current?._pending_sync
+      ? 'نسخهٔ این دستگاه ذخیره و با سرور همگام شد.'
+      : 'نسخهٔ این دستگاه انتخاب شد و تا همگام‌سازی در صف محفوظ است.',
+  };
+}
+
+function normalizeRemoteSyncRow(collection, data) {
+  if (collection === 'records') {
+    return {
+      ...recordFromSupabase(data),
+      _sync_base_revision: normalizeSyncRevision(data.sync_revision),
+      _pending_sync: false,
+    };
+  }
+  return {
+    ...data,
+    ...(Object.prototype.hasOwnProperty.call(data, 'amount') ? { amount: Number(data.amount) || 0 } : {}),
+    ...(Object.prototype.hasOwnProperty.call(data, 'total_amount') ? { total_amount: Number(data.total_amount) || 0 } : {}),
+    _sync_base_revision: normalizeSyncRevision(data.sync_revision),
+    _pending_sync: false,
+  };
+}
+
+function hasLinkedVehicleEntries(vehicleId) {
+  return [...state.customerInvoices, ...state.dailyTransactions, ...state.sarafTransactions]
+    .some((entry) => String(entry.vehicle_id) === String(vehicleId));
+}
+
+function unlinkLocalRemittance(remittanceId) {
+  for (const record of state.records) {
+    if (String(record.remittance_id) !== String(remittanceId)) continue;
+    record.remittance_id = null;
+    record.remittance_number = '';
+    record.remittance_date = '';
+    record._pending_sync = true;
+  }
+  for (const transaction of state.sarafTransactions) {
+    if (String(transaction.remittance_id) !== String(remittanceId)) continue;
+    transaction.remittance_id = null;
+    transaction._pending_sync = true;
+  }
+  for (const transaction of state.dailyTransactions) {
+    if (String(transaction.funding_remittance_id) !== String(remittanceId)) continue;
+    transaction.funding_remittance_id = null;
+    transaction._pending_sync = true;
+  }
+  persistLocalData('records', 'saraf', 'daily');
+}
+
+function formatSyncConflictValue(key, value) {
+  if (['vehicle_id', 'vehicle'].includes(key)) {
+    return state.records.find((row) => String(row.id) === String(value))?.plate_number || String(value);
+  }
+  if (['partner_id'].includes(key)) {
+    return state.partners.find((partner) => String(partner.id) === String(value))?.name || String(value);
+  }
+  if (['remittance_id', 'funding_remittance_id'].includes(key)) {
+    return state.remittances.find((item) => String(item.id) === String(value))?.remittance_number || String(value);
+  }
+  if (key === 'customer_invoice_id') {
+    return state.customerInvoices.find((item) => String(item.id) === String(value))?.invoice_number || String(value);
+  }
+  if (['amount', 'total_amount', 'truck_commission', 'license_fee', 'driver_balance',
+    'loading_cost', 'border_expense', 'staff_expense', 'unloading_expense'].includes(key)) {
+    return formatNumber(value);
+  }
+  if (['transaction_date', 'invoice_date', 'due_date', 'remittance_date', 'pre_entry_date',
+    'gate_entry_date', 'inspection_date', 'loading_date', 'exit_date', 'paid_date'].includes(key)) {
+    try { return formatReportDate(value) || String(value); } catch { return String(value); }
+  }
+  return String(value);
+}
+
+async function syncSarafDataWithSupabase(manualAlert = false) {
+  if (!state.supabaseClient || !state.user) return false;
+  try {
+    for (const id of state.pendingSarafTransactionDeletes.slice()) {
+      const { error } = await state.supabaseClient.from(SARAF_TRANSACTIONS_TABLE).delete().eq('id', id);
+      if (error) throw error;
+      state.pendingSarafTransactionDeletes = state.pendingSarafTransactionDeletes.filter((pendingId) => pendingId !== id);
+    }
+
+    const remoteTransactions = await fetchAllRows(state.supabaseClient, SARAF_TRANSACTIONS_TABLE);
+    state.sarafTransactions = mergeSyncedRows(remoteTransactions.map((row) => ({ ...row, amount: Number(row.amount) })), state.sarafTransactions, state.pendingSarafTransactionDeletes);
+
+    for (const transaction of state.sarafTransactions.slice()) {
+      if (!transaction._pending_sync) continue;
+      if (transaction._sync_conflict) continue;
+      // New offline vehicles and remittances must receive server IDs before a linked ledger row is uploaded.
+      if (transaction.vehicle_id && !isUuid(transaction.vehicle_id)) continue;
+      if (transaction.remittance_id && !isUuid(transaction.remittance_id)) continue;
+      transaction.updated_at ||= new Date().toISOString();
+      const payload = {
+        transaction_type: transaction.transaction_type,
+        amount: Number(transaction.amount) || 0,
+        transaction_date: transaction.transaction_date,
+        vehicle_id: isUuid(transaction.vehicle_id) ? transaction.vehicle_id : null,
+        remittance_id: isUuid(transaction.remittance_id) ? transaction.remittance_id : null,
+        description: transaction.description || '',
+        updated_at: transaction.updated_at,
+      };
+      if (isUuid(transaction.id)) payload.id = transaction.id;
+      const { error } = await uploadQueuedRow(
+        state.supabaseClient,
+        SARAF_TRANSACTIONS_TABLE,
+        payload,
+        transaction,
+        {
+          normalize: (saved) => ({ amount: Number(saved.amount) || 0 }),
+          persist: saveLocalSarafData,
+        },
+      );
+      if (error) throw error;
+    }
+    saveLocalSarafData();
+    renderSarafAccount();
+    renderRemittanceSummary();
+    renderRemittanceManager();
+    return !state.sarafTransactions.some((row) => row._pending_sync || row._sync_conflict);
+  } catch (error) {
+    console.error('Saraf data sync failed', error);
+    updateSyncUI(false, error?.localStorageWriteFailure
+      ? 'ذخیرهٔ محلی ناموفق بود؛ ثبت تازه در صف ارسال نیست'
+      : 'حساب صراف محلی است؛ همگام‌سازی Supabase نیاز به بررسی دارد');
+    if (manualAlert) showToast('برای حساب صراف migration جدید را در Supabase اجرا کنید.', 'error');
+    return false;
+  }
+}
+
+async function syncPartnerDataWithSupabase(manualAlert = false) {
+  if (!state.supabaseClient || !state.user) return false;
+  try {
+    for (const id of state.pendingPartnerTransactionDeletes.slice()) {
+      const { error } = await state.supabaseClient.from(PARTNER_TRANSACTIONS_TABLE).delete().eq('id', id);
+      if (error) throw error;
+      state.pendingPartnerTransactionDeletes = state.pendingPartnerTransactionDeletes.filter((pendingId) => pendingId !== id);
+    }
+
+    const { data: remotePartners, error: partnersError } = await state.supabaseClient
+      .from(PARTNERS_TABLE).select('id, name, share_percent');
+    if (partnersError) throw partnersError;
+    state.partners = DEFAULT_PARTNERS.map((partner) => {
+      const remote = (remotePartners || []).find((item) => item.id === partner.id);
+      return { ...partner, ...(remote || {}), name: partner.name, share_percent: partner.share_percent };
+    });
+
+    const remoteTransactions = await fetchAllRows(state.supabaseClient, PARTNER_TRANSACTIONS_TABLE);
+    state.partnerTransactions = mergeSyncedRows(remoteTransactions.map((row) => ({ ...row, amount: Number(row.amount) })), state.partnerTransactions, state.pendingPartnerTransactionDeletes);
+
+    for (const transaction of state.partnerTransactions.slice()) {
+      if (!transaction._pending_sync) continue;
+      if (transaction._sync_conflict) continue;
+      transaction.updated_at ||= new Date().toISOString();
+      const payload = {
+        partner_id: transaction.partner_id,
+        transaction_type: transaction.transaction_type,
+        amount: Number(transaction.amount) || 0,
+        transaction_date: transaction.transaction_date,
+        description: transaction.description || '',
+        updated_at: transaction.updated_at,
+      };
+      if (isUuid(transaction.id)) payload.id = transaction.id;
+      const { error } = await uploadQueuedRow(
+        state.supabaseClient,
+        PARTNER_TRANSACTIONS_TABLE,
+        payload,
+        transaction,
+        {
+          normalize: (saved) => ({ amount: Number(saved.amount) || 0 }),
+          persist: saveLocalPartnerData,
+        },
+      );
+      if (error) throw error;
+    }
+    saveLocalPartnerData();
+    renderPartnerReports();
+    renderPartnerAccount();
+    return !state.partnerTransactions.some((row) => row._pending_sync || row._sync_conflict);
+  } catch (error) {
+    console.error('Partner data sync failed', error);
+    updateSyncUI(false, error?.localStorageWriteFailure
+      ? 'ذخیرهٔ محلی ناموفق بود؛ ثبت تازه در صف ارسال نیست'
+      : 'Partner data saved locally; Supabase sync needs attention');
+    if (manualAlert) showToast('Partner reports need the partners migration in Supabase.', 'error');
+    return false;
+  }
+}
+
+async function syncDailyTransactionsWithSupabase(manualAlert = false) {
+  if (!state.supabaseClient || !state.user) return false;
+  try {
+    let needsVehicleLinkMigration = false;
+    let needsFundingRemittanceMigration = false;
+    await flushDailyDeletes();
+    const remoteTransactions = await fetchAllRows(state.supabaseClient, DAILY_TRANSACTIONS_TABLE);
+    state.dailyTransactions = mergeSyncedRows(remoteTransactions.map((row) => ({ ...row, amount: Number(row.amount) })), state.dailyTransactions, state.pendingDailyTransactionDeletes);
+
+    for (const transaction of state.dailyTransactions.slice()) {
+      if (!transaction._pending_sync) continue;
+      if (transaction._sync_conflict) continue;
+      if (transaction.vehicle_id && !isUuid(transaction.vehicle_id)) continue;
+      if (transaction.funding_remittance_id && !isUuid(transaction.funding_remittance_id)) continue;
+      if (transaction.transaction_type === 'customer_payment') {
+        const parent = state.customerInvoices.find((row) => row.id === transaction.customer_invoice_id);
+        if (!parent || !isUuid(parent.id) || parent._pending_sync) continue;
+      }
+      transaction.updated_at ||= new Date().toISOString();
+      const payload = {
+        transaction_type: transaction.transaction_type,
+        category: transaction.category,
+        partner_id: transaction.transaction_type === 'partner_settlement' ? transaction.partner_id : null,
+        customer_invoice_id: transaction.transaction_type === 'customer_payment' ? transaction.customer_invoice_id : null,
+        ...(isUuid(transaction.vehicle_id) ? { vehicle_id: transaction.vehicle_id } : {}),
+        ...(Object.prototype.hasOwnProperty.call(transaction, 'funding_remittance_id')
+          ? { funding_remittance_id: transaction.funding_remittance_id && isUuid(transaction.funding_remittance_id)
+            ? transaction.funding_remittance_id : null }
+          : {}),
+        amount: Number(transaction.amount) || 0,
+        transaction_date: transaction.transaction_date,
+        description: transaction.description || '',
+        updated_at: transaction.updated_at,
+      };
+      if (isUuid(transaction.id)) payload.id = transaction.id;
+      const { data, error } = await uploadQueuedRow(
+        state.supabaseClient,
+        DAILY_TRANSACTIONS_TABLE,
+        payload,
+        transaction,
+        {
+          normalize: (saved) => ({ amount: Number(saved.amount) || 0 }),
+          persist: saveLocalDailyData,
+        },
+      );
+      if (error) {
+        const missingVehicleColumn = payload.vehicle_id &&
+          /vehicle_id/i.test(String(error.message || '')) &&
+          /(column|schema cache|could not find)/i.test(String(error.message || ''));
+        const missingFundingRemittanceColumn = payload.funding_remittance_id &&
+          /funding_remittance_id/i.test(String(error.message || '')) &&
+          /(column|schema cache|could not find)/i.test(String(error.message || ''));
+        if (missingVehicleColumn) {
+          needsVehicleLinkMigration = true;
+          continue;
+        }
+        if (missingFundingRemittanceColumn) {
+          needsFundingRemittanceMigration = true;
+          continue;
+        }
+        throw error;
+      }
+    }
+    saveLocalDailyData();
+    renderDailyLedger();
+    renderCustomerAccounts();
+    if (needsVehicleLinkMigration || needsFundingRemittanceMigration) {
+      const migrations = [
+        needsVehicleLinkMigration ? 'پیوند موتر' : '',
+        needsFundingRemittanceMigration ? 'منبع حواله' : '',
+      ].filter(Boolean).join(' و ');
+      updateSyncUI(false, `ثبت محلی محفوظ است؛ migration ${migrations} لازم است`);
+      if (manualAlert) showToast(`ثبت‌ها محفوظ‌اند؛ migration ${migrations} را در Supabase اجرا و دوباره همگام کنید.`, 'error');
+      return false;
+    }
+    return !state.dailyTransactions.some((row) => row._pending_sync || row._sync_conflict);
+  } catch (error) {
+    console.error('Daily ledger sync failed', error);
+    updateSyncUI(false, error?.localStorageWriteFailure
+      ? 'ذخیرهٔ محلی ناموفق بود؛ ثبت تازه در صف ارسال نیست'
+      : 'دفتر روزانه محلی است؛ برای همگام‌سازی migration لازم است');
+    if (manualAlert) showToast('برای همگام‌سازی دفتر روزانه، migration آن را در Supabase اجرا کنید.', 'error');
+    return false;
+  }
+}
+
+async function syncRecordToSupabase(record, showAlert = true) {
+  if (!state.supabaseClient || !state.user) return false;
+  if (record._pending_sync === false) return true;
+  if (record._sync_conflict) return false;
+  if (record.remittance_id) {
+    const remittance = getRemittanceById(record.remittance_id);
+    if (!remittance || !isUuid(remittance.id) || remittance._pending_sync) return false;
+  }
+
+  try {
+    const payload = supabasePayloadFromRecord(record);
+    record.updated_at ||= payload.updated_at;
+    const oldId = record.id;
+    const { data, error, conflict } = await uploadQueuedRow(
+      state.supabaseClient,
+      SUPABASE_TABLE,
+      payload,
+      record,
+      {
+        normalize: (saved) => recordFromSupabase(saved),
+        persist: saveLocalRecords,
+      },
+    );
+
+    if (error && showAlert) {
+      console.error('Supabase compare-and-set error', error);
+      return false;
+    } else if (conflict) {
+      return false;
+    } else if (!error && data?.id) {
+      delete record.is_sample_record;
+      if (oldId !== data.id) {
+        reconcileVehicleId(oldId, data.id);
+      }
+      saveLocalRecords();
+      return !record._pending_sync && !record._sync_conflict;
+    }
+  } catch (err) {
+    console.error('Sync record err', err);
+  }
+  return false;
+}
+
+function reconcileVehicleId(oldId, newId) {
+  if (oldId === newId) return;
+  for (const row of [...state.sarafTransactions, ...state.customerInvoices, ...state.dailyTransactions]) {
+    if (row.vehicle_id === oldId) { row.vehicle_id = newId; row._pending_sync = true; }
+  }
+  saveLocalSarafData();
+  saveLocalCustomerData();
+  saveLocalDailyData();
+}
+
+function recordFromSupabase(row) {
+  const {
+    permit_fee,
+    clearance_cost,
+    clearance_amount,
+    driver_hold,
+    driver_hold_included,
+    ...currentColumns
+  } = row;
+  return computeRecordValues({
+    ...currentColumns,
+    id: row.id,
+    remittance_id: row.remittance_id || null,
+    plate_number: row.plate ?? row.plate_number ?? '',
+    container_number: row.container_number ?? '',
+    customer_name: row.customer ?? row.customer_name ?? '',
+    border_date: row.gate_entry_date ?? row.border_date ?? '',
+    customs_entry_date: row.inspection_date ?? row.customs_entry_date ?? '',
+    clearance_date: row.exit_date ?? row.clearance_date ?? '',
+    license_fee: row.license_fee ?? 0,
+    driver_balance: row.driver_balance ?? 0,
+    unloading_expense: row.unloading_expense ?? 0,
+  });
+}
+
+function supabasePayloadFromRecord(record) {
+  const payload = {
+    plate: record.plate_number || '',
+    driver_name: record.driver_name || '',
+    driver_phone: record.driver_phone || '',
+    customer: record.customer_name || '',
+    container_number: record.container_number || '',
+    cargo: record.cargo || '',
+    hangar: record.hangar || '',
+    decision: record.decision || record.stage || '',
+    pre_entry_date: record.pre_entry_date || '',
+    gate_entry_date: record.border_date || '',
+    inspection_date: record.customs_entry_date || '',
+    loading_date: record.loading_date || '',
+    exit_date: record.clearance_date || '',
+    remittance_date: record.remittance_date || '',
+    staff_expense: Number(record.staff_expense) || 0,
+    loading_cost: Number(record.loading_cost) || 0,
+    unloading_expense: Number(record.unloading_expense) || 0,
+    driver_balance: Number(record.driver_balance) || 0,
+    truck_commission: Number(record.truck_commission) || 0,
+    license_fee: Number(record.license_fee) || 0,
+    border_expense: Number(record.border_expense) || 0,
+    paid_to: record.paid_to || '',
+    paid_date: record.paid_date || '',
+    notes: record.notes || '',
+    updated_at: record.updated_at || new Date().toISOString()
+  };
+  if (/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(record.remittance_id || '')) {
+    payload.remittance_id = record.remittance_id;
+  } else {
+    payload.remittance_id = null;
+  }
+  if (/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(record.id || '')) {
+    payload.id = record.id;
+  }
+  return payload;
+}
+
+function updateSyncUI(isOnline, text) {
+  const badge = document.getElementById('syncBadge');
+  const textEl = document.getElementById('syncText');
+  if (textEl) textEl.textContent = text;
+  syncConflictUI?.refresh();
+  if (!badge) return;
+
+  if (isOnline) {
+    badge.classList.remove('offline');
+    badge.classList.add('online');
+  } else {
+    badge.classList.remove('online');
+    badge.classList.add('offline');
+  }
+}
+
+// Utilities
+function formatNumber(num) {
+  if (num === null || num === undefined || isNaN(num)) return '0';
+  return Number(num).toLocaleString('en-US');
+}
+
+function escapeHtml(str) {
+  if (!str) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+}
+
+function showToast(message, type = 'info', action = null) {
+  const container = document.getElementById('toastContainer');
+  const toast = document.createElement('div');
+  toast.className = `toast toast-${type}`;
+  const content = document.createElement('span');
+  content.textContent = toEnglishDigits(message);
+  toast.appendChild(content);
+  if (action?.label && typeof action.onClick === 'function') {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'btn btn-secondary btn-sm';
+    button.textContent = action.label;
+    button.addEventListener('click', () => {
+      action.onClick();
+      toast.remove();
+    });
+    toast.appendChild(button);
+  }
+
+  container.appendChild(toast);
+  setTimeout(() => {
+    toast.remove();
+  }, action ? 15000 : 4000);
+}

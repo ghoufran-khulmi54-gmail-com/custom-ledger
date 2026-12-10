@@ -1,0 +1,29 @@
+kind = "web"
+previewPath = "/"
+title = "Gomrok Truck Commission Desk"
+description = "A Persian, right-to-left truck commission and remittance manager for vehicles, grouped remittances, partner ledgers, saraf advances and repayments, Excel import/export, and authenticated Supabase sync."
+version = "1.0.0"
+id = "artifacts/gomrok-commission-desk"
+router = "path"
+consumedDesignSystemIds = ["artifacts/gomrok-commission-desk-design"]
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 24885
+
+[services.development]
+run = "pnpm --filter @workspace/gomrok-commission-desk run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/gomrok-commission-desk", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/gomrok-commission-desk/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "24885"
+BASE_PATH = "/"

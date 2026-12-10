@@ -1,0 +1,144 @@
+/* Shared native-element primitives ported from the commission desk.
+   Semantic source class names remain on React exports; product handlers stay in the app. */
+.ga-button {
+  display: inline-flex; align-items: center; justify-content: center; gap: calc(var(--spacing) * 2);
+  min-height: 52px; padding: 12px 20px; border: 1px solid transparent;
+  border-radius: var(--radius); font: inherit; font-size: 1rem; font-weight: 700;
+  line-height: 1.5; text-decoration: none; cursor: pointer;
+  transition: background-color .16s, border-color .16s, transform .16s;
+}
+.ga-button.btn-primary { background: hsl(var(--primary)); color: hsl(var(--primary-foreground)); }
+.ga-button.btn-secondary { background: hsl(var(--card)); color: hsl(var(--card-foreground)); border-color: hsl(var(--input)); }
+.ga-button.btn-accent { background: hsl(var(--accent)); color: hsl(var(--accent-foreground)); }
+.ga-button.btn-destructive { background: hsl(var(--destructive)); color: hsl(var(--destructive-foreground)); }
+.ga-button:hover:not(:disabled) { filter: brightness(.96); }
+.ga-button:active:not(:disabled) { transform: translateY(1px); }
+.ga-button.btn-sm { min-height: 46px; padding: 9px 14px; font-size: .9375rem; }
+.ga-button.btn-icon { width: 52px; min-width: 52px; padding: 12px; }
+.ga-button:disabled, .ga-control:disabled { opacity: .55; cursor: not-allowed; }
+.ga-button:focus-visible, .ga-checkbox:focus-visible, .ga-table-scroll:focus-visible {
+  outline: 3px solid hsl(var(--ring)); outline-offset: 3px;
+}
+.ga-field { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.ga-label { font-size: 1rem; font-weight: 600; line-height: 1.65; color: hsl(var(--foreground)); }
+.ga-control {
+  display: block; width: 100%; min-width: 0; min-height: 52px; padding: 12px 14px;
+  background: hsl(var(--card)); color: hsl(var(--foreground)); border: 1px solid hsl(var(--input));
+  border-radius: var(--radius); font: inherit; font-size: 1.0625rem; line-height: 1.55;
+  transition: border-color .15s, box-shadow .15s;
+}
+.ga-control::placeholder { color: hsl(var(--muted-foreground)); opacity: 1; }
+.ga-control:focus { outline: none; border-color: hsl(var(--ring)); box-shadow: 0 0 0 3px hsl(var(--ring) / .18); }
+.ga-control[aria-invalid="true"] { border-color: hsl(var(--destructive)); }
+.ga-control:read-only:not(select) { background: hsl(var(--muted)); }
+.ga-textarea { min-height: 104px; resize: vertical; }
+.ga-checkbox { width: 24px; height: 24px; accent-color: hsl(var(--primary)); flex: none; }
+.ga-check-label { display: inline-flex; align-items: center; gap: 10px; font-size: 1rem; min-height: 48px; cursor: pointer; }
+.ga-hint { font-size: .875rem; color: hsl(var(--muted-foreground)); line-height: 1.8; }
+.ga-error { color: hsl(var(--destructive)); font-size: .875rem; line-height: 1.8; }
+.ga-metric {
+  min-width: 0; position: relative; padding: 18px 22px; border: 1px solid hsl(var(--border));
+  border-radius: var(--radius); background: hsl(var(--card)); color: hsl(var(--card-foreground));
+  border-block-start: 3px solid hsl(var(--primary));
+}
+.ga-metric[data-tone="expense"] { border-block-start-color: hsl(var(--destructive)); }
+.ga-metric[data-tone="income"] { border-block-start-color: hsl(var(--chart-2)); }
+.ga-metric-label { color: hsl(var(--muted-foreground)); font-size: .9375rem; font-weight: 500; }
+.ga-metric-value { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; margin-block: 8px 4px; font-size: 2rem; font-weight: 700; line-height: 1.5; }
+.ga-number { font-family: var(--app-font-mono); font-variant-numeric: tabular-nums; direction: ltr; unicode-bidi: isolate; }
+.ga-metric-unit { font-size: .875rem; font-family: var(--app-font-sans); font-weight: 400; color: hsl(var(--muted-foreground)); }
+.ga-badge {
+  display: inline-flex; align-items: center; gap: 7px; padding: 5px 10px; max-width: 100%;
+  border: 1px solid hsl(var(--border)); border-radius: 7px; font-size: .875rem;
+  font-weight: 500; line-height: 1.65; color: hsl(var(--muted-foreground)); background: hsl(var(--muted));
+}
+.ga-dot { height: 6px; width: 6px; border-radius: 50%; background: currentColor; flex: none; }
+.ga-badge.stage-border {
+  background: hsl(var(--primary) / .09); color: hsl(var(--primary)); border-color: hsl(var(--primary) / .22);
+}
+.ga-badge.stage-customs, .ga-badge.offline {
+  background: hsl(var(--accent) / .13); color: hsl(var(--foreground)); border-color: hsl(var(--accent) / .35);
+}
+.ga-badge.stage-clearance, .ga-badge.stage-remittance, .ga-badge.online { color: hsl(var(--chart-2)); background: hsl(var(--chart-2) / .1); border-color: hsl(var(--chart-2) / .25); }
+.ga-table-scroll { min-width: 0; max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; border-radius: var(--radius); border: 1px solid hsl(var(--border)); }
+.ga-table { width: 100%; border-collapse: collapse; text-align: start; font-size: .9375rem; line-height: 1.75; background: hsl(var(--card)); }
+.ga-table caption { text-align: start; color: hsl(var(--muted-foreground)); padding: 12px 16px; font-size: .875rem; caption-side: bottom; }
+.ga-table th { position: sticky; top: 0; background: hsl(var(--muted)); color: hsl(var(--muted-foreground)); font-weight: 600; }
+.ga-table th, .ga-table td { padding: 14px 16px; white-space: nowrap; border-block-end: 1px solid hsl(var(--border)); }
+.ga-table tbody tr:last-child td { border-block-end: 0; }
+.ga-table tbody tr:hover { background: hsl(var(--primary) / .035); }
+.ga-table .number-col { text-align: left; }
+.ga-empty {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  padding: 44px 20px; text-align: center; color: hsl(var(--foreground));
+}
+.ga-empty-icon { width: 64px; height: 64px; color: hsl(var(--muted-foreground)); margin-block-end: 20px; opacity: .6; }
+.ga-empty-title { font-size: 1.15rem; font-weight: 700; line-height: 1.65; margin: 0 0 8px; color: hsl(var(--foreground)); }
+.ga-empty-desc { font-size: .9375rem; line-height: 1.8; color: hsl(var(--muted-foreground)); max-width: 420px; margin: 0 0 24px; }
+.ga-empty-desc:last-child { margin-block-end: 0; }
+.ga-dialog-overlay {
+  position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center;
+  padding: 24px; background: hsl(var(--foreground) / .48); backdrop-filter: blur(5px);
+  opacity: 0; visibility: hidden; transition: opacity .2s;
+}
+.ga-dialog-overlay.open { opacity: 1; visibility: visible; }
+.ga-dialog {
+  display: flex; flex-direction: column; width: 100%; max-width: 760px; max-height: 90vh; max-height: 90dvh; min-height: 0;
+  background: hsl(var(--card)); color: hsl(var(--card-foreground)); border: 1px solid hsl(var(--border));
+  border-radius: calc(var(--radius) + 4px); box-shadow: 0 24px 70px hsl(var(--foreground) / .22);
+  transform: translateY(15px); transition: transform .2s; overflow: hidden;
+}
+.ga-dialog-overlay.open .ga-dialog { transform: translateY(0); }
+.ga-dialog-header, .ga-dialog-footer { background: hsl(var(--muted)); border-color: hsl(var(--border)); }
+.ga-dialog-header {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 18px 24px; border-block-end: 1px solid hsl(var(--border)); flex-shrink: 0;
+}
+.ga-dialog-title { min-width: 0; margin: 0; font-size: 1.15rem; font-weight: 700; line-height: 1.65; overflow-wrap: anywhere; }
+.ga-dialog-close {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 48px; min-height: 48px;
+  padding: 4px; border: 0; border-radius: calc(var(--radius) - 4px); background: none;
+  color: hsl(var(--muted-foreground)); font: inherit; font-size: 1.6rem; line-height: 1; cursor: pointer;
+}
+.ga-dialog-close:hover { color: hsl(var(--foreground)); background: hsl(var(--card)); }
+.ga-dialog-close:focus-visible { outline: 3px solid hsl(var(--ring)); outline-offset: 2px; }
+.ga-dialog-body { flex: 1 1 auto; min-height: 0; padding: 24px; overflow-y: auto; overscroll-behavior: contain; }
+.ga-dialog-footer {
+  display: flex; flex-wrap: wrap; flex-shrink: 0; justify-content: flex-end; gap: 12px;
+  padding: 18px 24px; border-block-start: 1px solid hsl(var(--border));
+}
+.ga-navigation {
+  display: flex; gap: 6px; flex-wrap: wrap; padding: 6px;
+  background: hsl(var(--muted)); border: 1px solid hsl(var(--border)); border-radius: calc(var(--radius) + 4px);
+}
+.ga-navigation .ga-button { min-height: 46px; border-color: transparent; background: transparent; color: hsl(var(--foreground)); }
+.ga-navigation .ga-button:hover { background: hsl(var(--card)); border-color: hsl(var(--border)); filter: none; }
+.ga-navigation .ga-button[aria-current="page"], .ga-navigation .ga-button.active {
+  background: hsl(var(--primary)); color: hsl(var(--primary-foreground)); border-color: hsl(var(--primary));
+}
+.ga-toast-container {
+  position: fixed; bottom: 18px; left: 18px; z-index: 2000; display: flex; flex-direction: column;
+  gap: 12px; max-width: min(380px, calc(100vw - 36px));
+}
+.ga-toast {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 20px;
+  background: hsl(var(--popover)); color: hsl(var(--popover-foreground)); border: 1px solid hsl(var(--border));
+  border-inline-start: 4px solid hsl(var(--primary)); border-radius: var(--radius);
+  box-shadow: 0 12px 30px hsl(var(--foreground) / .15); font-size: .9375rem; line-height: 1.75;
+  overflow-wrap: anywhere; animation: ga-toast-in .3s ease-out;
+}
+.ga-toast.toast-error { border-inline-start-color: hsl(var(--destructive)); }
+.ga-toast.toast-success { border-inline-start-color: hsl(var(--chart-2)); }
+@keyframes ga-toast-in { from { transform: translateY(20px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+@media (max-width: 768px) {
+  .ga-navigation { flex-wrap: nowrap; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: thin; }
+  .ga-navigation .ga-button { flex: 0 0 auto; scroll-snap-align: start; }
+  .ga-dialog-overlay { padding: 12px; }
+  .ga-dialog-footer { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .ga-dialog-footer .ga-button { width: 100%; white-space: normal; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ga-button, .ga-control, .ga-dialog-overlay, .ga-dialog { transition: none; }
+  .ga-toast { animation: none; }
+  .ga-button:active:not(:disabled) { transform: none; }
+}

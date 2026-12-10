@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="fa" dir="rtl" class="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0f172a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="کمیسیون گمرک">
+  <title>ورود | میز کمیسیون گمرکی موترها</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg">
+  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="preload" href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;700&display=swap" as="style" onload="this.onload=null;this.rel='stylesheet'">
+  <noscript><link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;700&display=swap" rel="stylesheet"></noscript>
+  <link rel="stylesheet" href="./login.css">
+</head>
+<body>
+  <main class="login-card">
+  <img src="./icon.svg" alt="لوگوی سیستم" class="login-logo">
+  <h1>میز کمیسیون گمرکی موترها</h1>
+  <p>با حسابی که مدیر سیستم مجاز کرده است وارد شوید.</p>
+  <form id="login-form">
+    <label class="form-group"><span class="form-label">ایمیل</span> <input id="email" type="email" inputmode="email" dir="ltr" autocomplete="username" class="form-input" required></label>
+    <label class="form-group"><span class="form-label">رمز عبور</span> <input id="password" type="password" autocomplete="current-password" class="form-input" required></label>
+    <button id="submit" type="submit" class="btn btn-primary">ورود</button>
+    <p id="message" role="status" aria-live="polite"></p>
+  </form>
+  <div class="login-calendar" data-shamsi-calendar></div>
+  <script type="module">
+    import { signInWithPassword } from "./auth.js";
+    import { registerOfflineShell } from "./offline-shell.js";
+    const form = document.querySelector("#login-form");
+    const message = document.querySelector("#message");
+    const button = document.querySelector("#submit");
+
+    void registerOfflineShell();
+
+    const params = new URLSearchParams(location.search);
+    if (params.get("reason") === "unauthorized") {
+      message.textContent = "این حساب برای برنامه مجاز نیست. با مدیر سیستم تماس بگیرید.";
+    }
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      message.textContent = "";
+      button.disabled = true;
+      try {
+        await signInWithPassword(
+          document.querySelector("#email").value,
+          document.querySelector("#password").value
+        );
+        location.replace("./index.html");
+      } catch (error) {
+        message.textContent = error.message || "ورود انجام نشد.";
+      } finally {
+        button.disabled = false;
+      }
+    });
+  </script>
+  </main>
+  <script type="module" src="./shamsi-calendar.js"></script>
+</body>
+</html>

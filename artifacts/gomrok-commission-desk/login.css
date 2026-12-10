@@ -1,0 +1,28 @@
+/* Login — existing native primitives rethemed with the selected token system. */
+@import "@workspace/gomrok-asaan/native.css";
+@import "@workspace/gomrok-commission-desk-design/styles.css";
+@import "./shamsi-calendar.css";
+
+body {
+  min-height: 100dvh; display: grid; place-items: center; direction: rtl;
+  padding: max(calc(var(--spacing) * 6), env(safe-area-inset-top)) calc(var(--spacing) * 4) max(calc(var(--spacing) * 6), env(safe-area-inset-bottom));
+}
+.login-card {
+  width: min(100%, calc(var(--spacing) * 115)); padding: calc(var(--spacing) * 6);
+  background: hsl(var(--card));
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--radius); border-inline-start: var(--spacing) solid hsl(var(--primary));
+  box-shadow: 0 24px 64px hsl(var(--foreground) / .12);
+}
+.login-logo { display: block; width: calc(var(--spacing) * 12); height: calc(var(--spacing) * 12); border-radius: var(--radius); margin-block-end: calc(var(--spacing) * 4); }
+.login-card h1 { margin: 0; font-size: 1.15rem; font-weight: 700; line-height: 1.65; color: hsl(var(--foreground)); }
+.login-card > p { margin: calc(var(--spacing) * 2) 0 calc(var(--spacing) * 6); color: hsl(var(--muted-foreground)); line-height: 1.8; }
+form { display: grid; gap: calc(var(--spacing) * 4); }
+#email, #password { direction: ltr; text-align: right; }
+#submit { width: 100%; margin-block-start: calc(var(--spacing) * 2); }
+#submit:disabled { cursor: wait; }
+#message { min-height: 1.5em; margin: 0; color: hsl(var(--destructive)); line-height: 1.8; overflow-wrap: anywhere; }
+#message:empty { min-height: 0; }
+:focus-visible { outline: 3px solid hsl(var(--ring)); outline-offset: 2px; }
+
+.login-calendar { display: flex; justify-content: center; margin-block-start: calc(var(--spacing) * 4); }

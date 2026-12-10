@@ -1,0 +1,59 @@
+/* Read-only Shamsi calendar — composed over گمرک آسان primitives and tokens. */
+.shamsi-entry { min-height: calc(var(--spacing) * 11); white-space: nowrap; }
+.shamsi-entry-text { font-weight: 600; }
+
+.shamsi-dialog { max-width: calc(var(--spacing) * 110); }
+.shamsi-dialog .modal-body { display: grid; gap: calc(var(--spacing) * 3); }
+.shamsi-today { margin: 0; font-weight: 700; color: hsl(var(--foreground)); }
+
+.shamsi-nav { display: flex; align-items: flex-end; gap: calc(var(--spacing) * 2); }
+.shamsi-nav > .btn { min-width: calc(var(--spacing) * 11); min-height: calc(var(--spacing) * 11); flex: none; }
+.shamsi-jump { display: grid; grid-template-columns: 1.4fr 1fr; gap: calc(var(--spacing) * 2); flex: 1; min-width: 0; }
+.shamsi-jump .form-group { margin: 0; min-width: 0; }
+.shamsi-jump .form-input { direction: ltr; text-align: right; font-family: var(--app-font-mono); }
+
+.shamsi-caption { margin: 0; text-align: center; font-weight: 700; color: hsl(var(--foreground)); }
+
+.shamsi-weekdays, .shamsi-row { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: calc(var(--spacing) * 1); }
+.shamsi-grid { display: grid; gap: calc(var(--spacing) * 1); }
+.shamsi-weekdays span { text-align: center; font-size: .8125rem; font-weight: 600; color: hsl(var(--muted-foreground)); }
+.shamsi-row > span { display: flex; min-width: 0; }
+
+.shamsi-day {
+  flex: 1; min-height: calc(var(--spacing) * 11); min-width: 0; padding: 0;
+  font: inherit; font-weight: 600; color: hsl(var(--foreground));
+  background: hsl(var(--card)); border: 1px solid hsl(var(--border)); border-radius: var(--radius);
+  cursor: pointer; transition: background-color .15s, border-color .15s;
+}
+.shamsi-day:hover { background: hsl(var(--muted)); }
+.shamsi-day.is-today { border: 2px solid hsl(var(--primary)); color: hsl(var(--primary)); }
+.shamsi-day.is-selected { background: hsl(var(--primary)); border-color: hsl(var(--primary)); color: hsl(var(--primary-foreground)); }
+.shamsi-day:focus-visible { outline: 3px solid hsl(var(--ring)); outline-offset: 2px; }
+
+.shamsi-selected {
+  display: grid; gap: calc(var(--spacing) * 1);
+  padding: calc(var(--spacing) * 3); border-radius: var(--radius);
+  background: hsl(var(--muted)); border: 1px solid hsl(var(--border));
+}
+.shamsi-selected strong { color: hsl(var(--foreground)); }
+.shamsi-greg { color: hsl(var(--muted-foreground)); }
+
+.shamsi-dialog .modal-footer { flex-wrap: wrap; }
+
+@media (max-width: 767px) {
+  .header-actions .shamsi-mount { grid-column: 1 / -1; }
+  .shamsi-entry { width: 100%; justify-content: center; }
+  .shamsi-dialog .modal-footer .btn { flex: 1 1 100%; }
+}
+@media (prefers-reduced-motion: reduce) { .shamsi-day { transition: none; } }
+@media print { .shamsi-entry, .shamsi-overlay { display: none !important; } }
+
+/* Shamsi date-field bridge: visible YYYY/MM/DD text + picker button. */
+.shamsi-field { display: flex; align-items: stretch; gap: calc(var(--spacing) * 2); min-width: 0; }
+.shamsi-field-input { flex: 1; min-width: 0; text-align: right; font-family: var(--app-font-mono); }
+.shamsi-field-pick { flex: none; min-width: calc(var(--spacing) * 11); min-height: calc(var(--spacing) * 11); }
+.shamsi-field-input[aria-invalid="true"] { border-color: hsl(var(--destructive)); }
+.shamsi-field-input[aria-invalid="true"]:focus-visible { outline-color: hsl(var(--destructive)); }
+.shamsi-field-error { color: hsl(var(--destructive)); }
+.shamsi-field.is-disabled { opacity: .6; }
+@media print { .shamsi-field-pick { display: none !important; } }

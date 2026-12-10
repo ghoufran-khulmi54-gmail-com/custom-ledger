@@ -1,0 +1,19 @@
+kind = "design-system"
+previewPath = "/gomrok-commission-desk-design/"
+title = "Gomrok Commission Desk"
+description = "A reusable, mobile-first visual system for customs commission staff and managers, with dark banking-style surfaces, accessible financial data, and clear vehicle and partner workflows."
+version = "1.0.0"
+id = "artifacts/gomrok-commission-desk-design"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/gomrok-commission-desk-design/" ]
+localPort = 23878
+
+[services.development]
+run = "pnpm --filter @workspace/gomrok-commission-desk-design run dev"
+
+[services.env]
+PORT = "23878"
+BASE_PATH = "/gomrok-commission-desk-design/"

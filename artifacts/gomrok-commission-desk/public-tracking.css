@@ -1,0 +1,172 @@
+@import "@workspace/gomrok-asaan/native.css";
+@import "@workspace/gomrok-commission-desk-design/styles.css";
+
+:root {
+  color-scheme: dark;
+  font-family: var(--app-font-sans);
+  color: hsl(var(--foreground));
+  background: hsl(var(--background));
+}
+
+* { box-sizing: border-box; }
+
+body {
+  min-width: 320px;
+  min-height: 100vh;
+  margin: 0;
+  padding: max(var(--spacing) * 4, env(safe-area-inset-top)) var(--spacing) max(var(--spacing) * 5, env(safe-area-inset-bottom));
+  background: hsl(var(--background));
+}
+
+.public-tracking-shell {
+  display: grid;
+  gap: calc(var(--spacing) * 4);
+  width: min(100%, 42rem);
+  margin: 0 auto;
+}
+
+.public-tracking-header {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--spacing) * 3);
+  padding: calc(var(--spacing) * 4);
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--radius);
+  background: hsl(var(--card));
+}
+
+.public-tracking-mark {
+  display: grid;
+  width: calc(var(--spacing) * 13);
+  aspect-ratio: 1;
+  place-items: center;
+  border-radius: var(--radius);
+  color: hsl(var(--primary-foreground));
+  background: hsl(var(--primary));
+  font-size: 1.4rem;
+  font-weight: 800;
+}
+
+.public-tracking-eyebrow,
+.public-tracking-label,
+.public-tracking-updated,
+.public-tracking-footnote {
+  margin: 0;
+  color: hsl(var(--muted-foreground));
+}
+
+.public-tracking-eyebrow {
+  margin-bottom: var(--spacing);
+  font-size: .86rem;
+  font-weight: 700;
+}
+
+.public-tracking-header h1 {
+  margin: 0;
+  font-size: clamp(1.2rem, 5vw, 1.65rem);
+  line-height: 1.5;
+}
+
+.public-tracking-card {
+  display: grid;
+  gap: calc(var(--spacing) * 3);
+  min-height: 15rem;
+  padding: calc(var(--spacing) * 4);
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--radius);
+  background: hsl(var(--card));
+  box-shadow: 0 calc(var(--spacing) * 2) calc(var(--spacing) * 6) hsl(var(--foreground) / .1);
+}
+
+.public-tracking-loading {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: calc(var(--spacing) * 3);
+  min-height: 12rem;
+  color: hsl(var(--muted-foreground));
+}
+
+.public-tracking-spinner {
+  width: calc(var(--spacing) * 7);
+  aspect-ratio: 1;
+  border: 3px solid hsl(var(--border));
+  border-block-start-color: hsl(var(--primary));
+  border-radius: 50%;
+  animation: tracking-spin .8s linear infinite;
+}
+
+.public-tracking-case-heading {
+  display: grid;
+  gap: var(--spacing);
+  padding-bottom: calc(var(--spacing) * 3);
+  border-bottom: 1px solid hsl(var(--border));
+}
+
+.public-tracking-plate {
+  margin: 0;
+  font-family: var(--app-font-mono);
+  font-size: clamp(1.4rem, 7vw, 2.2rem);
+  overflow-wrap: anywhere;
+}
+
+.public-tracking-meta,
+.public-tracking-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(var(--spacing) * 2);
+  padding: calc(var(--spacing) * 3);
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--radius);
+  background: hsl(var(--muted) / .6);
+}
+
+.public-tracking-status strong {
+  font-size: 1.15rem;
+}
+
+.status-cleared { border-color: hsl(var(--chart-2) / .5); }
+.status-action_required { border-color: hsl(var(--destructive) / .5); }
+.status-waiting_documents { border-color: hsl(var(--chart-3) / .55); }
+
+.public-tracking-section {
+  padding: calc(var(--spacing) * 3);
+  border-inline-start: 3px solid hsl(var(--primary));
+  border-radius: var(--radius);
+  background: hsl(var(--muted) / .45);
+}
+
+.public-tracking-section h3,
+.public-tracking-section p {
+  margin: 0;
+  line-height: 1.75;
+  overflow-wrap: anywhere;
+}
+
+.public-tracking-section h3 {
+  margin-bottom: var(--spacing);
+  font-size: 1rem;
+}
+
+.public-tracking-updated {
+  font-size: .85rem;
+  text-align: end;
+}
+
+.public-tracking-message-title,
+.public-tracking-message-detail { margin: 0; }
+.public-tracking-message-detail,
+.public-tracking-error .public-tracking-message-title { color: hsl(var(--muted-foreground)); }
+
+.public-tracking-footnote {
+  font-size: .82rem;
+  line-height: 1.75;
+  text-align: center;
+}
+
+@keyframes tracking-spin { to { transform: rotate(360deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .public-tracking-spinner { animation-duration: 2s; }
+}

@@ -1,0 +1,15 @@
+- [Daily cashbook and partner payouts](daily-cashbook-accounting.md) — partner draws are cash outflows, not expenses; subtract them from the same partner’s future share.
+- [Customer invoice accounting](customer-invoice-accounting.md) — customer balances use independent invoices and payments, not vehicle-remittance totals.
+- [Browser fixture isolation](browser-fixture-isolation.md) — seed financial test storage only once; navigation-time reseeding can falsely appear to delete records.
+- [Supabase network limits](supabase-network-limits.md) — direct IPv6 limits and the pooler's separate TLS CA can prevent authentication checks.
+- [Supabase migration guardrails](supabase-migration-guardrails.md) — inspect first, propose migrations, and preserve existing data and relationships.
+- [Design-system consumption](design-system-consumption.md) — a working preview can conceal broken public component exports; validate the package boundary.
+- [pnpm install link drift](pnpm-install-link-drift.md) — after catalog updates, confirm installed workspace symlinks match the lockfile before validating.
+- [Shamsi browser fixtures](shamsi-browser-fixtures.md) — freeze browser time to the fixture date and avoid filling masked Shamsi fields with ISO values.
+- [Accounting backup boundaries](accounting-backup-boundaries.md) — backups retain accounting records and audit history but omit transient sync metadata and deletion queues.
+- [Commission desk line endings](commission-desk-line-endings.md) — app.js uses CRLF; configure the diff check to recognize CRLF instead of rewriting the file.
+- [Figma Make imports](figma-make-import.md) — preserve populated Make files; import revisions into a separate blank Make file.
+- [Offline Excel loading](offline-excel-loading.md) — load the local spreadsheet library only when requested; the service worker caches it for later offline use.
+- [Sync conflict resolution ordering](sync-conflict-resolution-ordering.md) — finish an active app sync before applying a clearance-conflict choice to avoid the sync overwriting that choice.
+- [Broken-link repair after sync](broken-link-repair-sync-order.md) — recheck approved links after sync and include non-conflicted rows even if sync cleared their pending marker.
+- [Saraf currency policy](saraf-currency-policy.md) — Saraf is AFN-only; preserve legacy dollar rows locally instead of silently syncing them as afghani.

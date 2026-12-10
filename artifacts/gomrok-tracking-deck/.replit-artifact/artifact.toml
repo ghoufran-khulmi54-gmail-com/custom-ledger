@@ -1,0 +1,28 @@
+kind = "slides"
+previewPath = "/gomrok-tracking-deck/"
+title = "پیگیری گمرک — معرفی محصول"
+description = "A concise five-slide product introduction for freight and customs-clearance companies, focused on case status, document gaps, next actions, and transparent fees."
+version = "1.0.0"
+id = "artifacts/gomrok-tracking-deck"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/gomrok-tracking-deck/" ]
+localPort = 25585
+
+[services.development]
+run = "pnpm --filter @workspace/gomrok-tracking-deck run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/gomrok-tracking-deck", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/gomrok-tracking-deck/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "25585"
+BASE_PATH = "/gomrok-tracking-deck/"

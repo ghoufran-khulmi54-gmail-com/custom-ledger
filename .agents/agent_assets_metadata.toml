@@ -1,0 +1,30 @@
+uploads = []
+generated = []
+
+[[outputs]]
+id = "LoI2rCJB2RB4uMd1ORIHd"
+uri = "file://generated-artifacts/gomrok-v2-corrected.zip"
+type = "unspecified"
+title = "فایل ZIP اصلاح‌شدهٔ v2"
+description = "اصلاح خطاهای اکسل، حفظ مبالغ پرداخت‌شده، حذف آفلاین، همگام‌سازی و کَش؛ همراه راهنما و ۱۶ آزمون محلی موفق. برنامهٔ فعلی و Supabase واقعی تغییر نکرده‌اند."
+logical_id = "284bad85-cb64-4b55-92f4-518a0bc56fd1"
+content_hash = "sha256:7cbafa18aad46de493b1c2387c4d66fd5362d91f611cc4fb8dc7052d30da79d1"
+size = 97360
+mtime_ms = 1793335319332
+storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:58ed0606-7a02-4ba6-8a7c-d266b8e2c197/284bad85-cb64-4b55-92f4-518a0bc56fd1/6b9afd6d-f104-4754-9ec7-414a296ab33c"
+storage_version_token = "1793335333667880"
+content_type = "application/octet-stream"
+
+[[outputs]]
+id = "uI43-bjT7-_BhAjtxx7XT"
+uri = "file://generated-artifacts/gomrok-db-backups/pre-daily-ledgers-final.json"
+type = "unspecified"
+title = "پشتیبان سرور پیش از نصب دفترهای جدید"
+description = "پشتیبان محرمانهٔ اطلاعات و ساختار پیش از نصب. برای بازیابی فنی سرور است، نه گزینهٔ ورود JSON داخل برنامه؛ شامل اطلاعات مالی و مشتریان است."
+logical_id = "54e34633-62f1-419f-978f-bad926e084ea"
+content_hash = "sha256:70043515d87b909c9f7c3eea76ecdcde7afd78399d0f12d09dc37b9c7ab665c6"
+size = 52997
+mtime_ms = 1793348938941
+storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:58ed0606-7a02-4ba6-8a7c-d266b8e2c197/54e34633-62f1-419f-978f-bad926e084ea/97fe3733-42d5-470e-aa9c-059952bfdc16"
+storage_version_token = "1793349692147301"
+content_type = "application/octet-stream"

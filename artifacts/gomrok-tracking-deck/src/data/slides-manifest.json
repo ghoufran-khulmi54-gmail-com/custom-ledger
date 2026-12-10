@@ -1,0 +1,42 @@
+[
+  {
+    "id": "3a6a63e2-6584-47fc-9145-f952fb52a021",
+    "position": 1,
+    "filepath": "src/pages/slides/Introduction.tsx",
+    "title": "پیگیری گمرک",
+    "description": "وضعیت، اسناد، اقدام بعدی و هزینهٔ هر پرونده در یک دید",
+    "speakerNotes": ""
+  },
+  {
+    "id": "55ab1801-1bc9-4912-8e11-5429306e64a2",
+    "position": 2,
+    "filepath": "src/pages/slides/WaitingCases.tsx",
+    "title": "پرونده‌ها در انتظار می‌مانند",
+    "description": "پرونده‌ها در انتظار می‌مانند",
+    "speakerNotes": ""
+  },
+  {
+    "id": "6e74fc4f-cb79-477d-b85e-ea827211ef41",
+    "position": 3,
+    "filepath": "src/pages/slides/TrackableCase.tsx",
+    "title": "هر موتر، یک پروندهٔ قابل پیگیری",
+    "description": "هر موتر، یک پروندهٔ قابل پیگیری",
+    "speakerNotes": ""
+  },
+  {
+    "id": "7e41bc26-c10d-4744-a3a2-bcb0154fdc07",
+    "position": 4,
+    "filepath": "src/pages/slides/CostTransparency.tsx",
+    "title": "شفافیت هزینه، بدون افشای اطلاعات شخصی",
+    "description": "شفافیت هزینه، بدون افشای اطلاعات شخصی",
+    "speakerNotes": ""
+  },
+  {
+    "id": "b384335b-71a4-495e-82a2-0fe877302095",
+    "position": 5,
+    "filepath": "src/pages/slides/FieldTrial.tsx",
+    "title": "آزمایش با پرونده‌های واقعی",
+    "description": "آزمایش با پرونده‌های واقعی",
+    "speakerNotes": ""
+  }
+]

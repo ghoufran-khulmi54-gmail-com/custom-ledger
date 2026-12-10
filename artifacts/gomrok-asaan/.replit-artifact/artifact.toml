@@ -1,0 +1,19 @@
+kind = "design-system"
+previewPath = "/gomrok-asaan/"
+title = "گمرک آسان"
+description = "سیستم طراحی فارسی و راست‌به‌چپ برای میز کمیسیون گمرک؛ با اجزای برگرفته از برنامهٔ فعلی، فرم‌های خوانا، دکمه‌های مناسب لمس و جدول‌های مالی قابل استفاده در موبایل و لپتاپ."
+version = "1.0.0"
+id = "artifacts/gomrok-asaan"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/gomrok-asaan/" ]
+localPort = 24756
+
+[services.development]
+run = "pnpm --filter @workspace/gomrok-asaan run dev"
+
+[services.env]
+PORT = "24756"
+BASE_PATH = "/gomrok-asaan/"

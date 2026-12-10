@@ -1,0 +1,16 @@
+{
+    "gitlens.ai.defaultAgent": "ide-chat",
+    "gitlens.statusBar.alignment": "right",
+    "gitlens.hovers.currentLine.over": "line",
+    "gitlens.currentLine.enabled": true,
+    "gitlens.currentLine.pullRequests.enabled": true,
+    "gitlens.currentLine.format": "${author, }${agoOrDate}     ${id}    ${tips}' ${tips}via  'pullRequest}${ • message|50?}",
+    "gitlens.currentLine.uncommittedChangesFormat": "✏️ ${ago}                   9",
+    "gitlens.hovers.pullRequests.enabled": false,
+    "gitlens.currentLine.dateFormat": "YYYY YYYY",
+    "gitlens.currentLine.scrollable": false,
+    "gitlens.defaultDateLocale": "1 day ago",
+    "gitlens.defaultDateFormat": "YYYY",
+    "gitlens.defaultDateSource": "committed",
+    "gitlens.defaultTimeFormat": "ddd"
+}

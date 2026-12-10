@@ -1,0 +1,370 @@
+[
+  {
+    "tablename": "audit_events",
+    "policyname": "gomrok_audit_read",
+    "roles": "{authenticated}",
+    "cmd": "SELECT",
+    "using_expression": "(( SELECT gomrok_role() AS gomrok_role) = ANY (ARRAY['admin'::text, 'staff'::text]))",
+    "check_expression": null
+  },
+  {
+    "tablename": "customer_invoices",
+    "policyname": "Authorized app users manage invoices",
+    "roles": "{authenticated}",
+    "cmd": "ALL",
+    "using_expression": "(( SELECT gomrok_role() AS gomrok_role) = ANY (ARRAY['admin'::text, 'staff'::text]))",
+    "check_expression": "(( SELECT gomrok_role() AS gomrok_role) = ANY (ARRAY['admin'::text, 'staff'::text]))"
+  },
+  {
+    "tablename": "customer_invoices",
+    "policyname": "gomrok_role_delete",
+    "roles": "{authenticated}",
+    "cmd": "DELETE",
+    "using_expression": "(( SELECT gomrok_role() AS gomrok_role) = 'admin'::text)",
+    "check_expression": null
+  },
+  {
+    "tablename": "customer_invoices",
+    "policyname": "gomrok_role_insert",
+    "roles": "{authenticated}",
+    "cmd": "INSERT",
+    "using_expression": null,
+    "check_expression": "(( SELECT gomrok_role() AS gomrok_role) = ANY (ARRAY['admin'::text, 'staff'::text]))"
+  },
+  {
+    "tablename": "customer_invoices",
+    "policyname": "gomrok_role_read",
+    "roles": "{authenticated}",
+    "cmd": "SELECT",
+    "using_expression": "(( SELECT gomrok_role() AS gomrok_role) = ANY (ARRAY['admin'::text, 'staff'::text]))",
+    "check_expression": null
+  },
+  {
+    "tablename": "customer_invoices",
+    "policyname": "gomrok_role_update",
+    "roles": "{authenticated}",
+    "cmd": "UPDATE",
+    "using_expression": "(( SELECT gomrok_role() AS gomrok_role) = ANY (ARRAY['admin'::text, 'staff'::text]))",
+    "check_expression": "(( SELECT gomrok_role() AS gomrok_role) = ANY (ARRAY['admin'::text, 'staff'::text]))"
+  },
+  {
+    "tablename": "daily_transactions",
+    "policyname": "Authorized app users manage daily transactions",
+    "roles": "{authenticated}",
+    "cmd": "ALL",
+    "using_expression": "(((( SELECT auth.jwt() AS jwt) -> 'app_metadata'::text) ->> 'authorized'::text) = 'true'::text)",
+    "check_expression": "(((( SELECT auth.jwt() AS jwt) -> 'app_metadata'::text) ->> 'authorized'::text) = 'true'::text)"
+  },
+  {
+    "tablename": "daily_transactions",
+    "policyname": "Require authorized app metadata",
+    "roles": "{authenticated}",
+    "cmd": "ALL",
+    "using_expression": "(((( SELECT auth.jwt() AS jwt) -> 'app_metadata'::text) ->> 'authorized'::text) = 'true'::text)",
+    "check_expression": "(((( SELECT auth.jwt() AS jwt) -> 'app_metadata'::text) ->> 'authorized'::text) = 'true'::text)"
+  },
+  {
+    "tablename": "daily_transactions",
+    "policyname": "gomrok_role_delete",
+    "roles": "{authenticated}",
+    "cmd": "DELETE",
+    "using_expression": "(( SELECT gomrok_role() AS gomrok_role) = 'admin'::text)",
+    "check_expression": null
+  },
+  {
+    "tablename": "daily_transactions",
+    "policyname": "gomrok_role_insert",
+    "roles": "{authenticated}",
+    "cmd": "INSERT",
+    "using_expression": null,
+    "check_expression": "((( SELECT gomrok_role() AS gomrok_role) = 'admin'::text) OR ((( SELECT gomrok_role() AS gomrok_role) = 'staff'::text) AND (transaction_type <> 'partner_settlement'::text)))"
+  },
+  {
+    "tablename": "daily_transactions",
+    "policyname": "gomrok_role_read",
+    "roles": "{authenticated}",
+    "cmd": "SELECT",
+    "using_expression": "(( SELECT gomrok_role() AS gomrok_role) = ANY (ARRAY['admin'::text, 'staff'::text]))",
+    "check_expression": null
+  },
+  {
+    "tablename": "daily_transactions",
+    "policyname": "gomrok_role_update",
+    "roles": "{authenticated}",
+    "cmd": "UPDATE",
+    "using_expression": "((( SELECT gomrok_role() AS gomrok_role) = 'admin'::text) OR ((( SELECT gomrok_role() AS gomrok_role) = 'staff'::text) AND (transaction_type <> 'partner_settlement'::text)))",
+    "check_expression": "((( SELECT gomrok_role() AS gomrok_role) = 'admin'::text) OR ((( SELECT gomrok_role() AS gomrok_role) = 'staff'::text) AND (transaction_type <> 'partner_settlement'::text)))"
+  },
+  {
+    "tablename": "partner_transactions",
+    "policyname": "Authorized app users manage partner transactions",
+    "roles": "{authenticated}",
+    "cmd": "ALL",
+    "using_expression": "(( SELECT ((auth.jwt() -> 'app_metadata'::text) ->> 'authorized'::text)) = 'true'::text)",
+    "check_expression": "(( SELECT ((auth.jwt() -> 'app_metadata'::text) ->> 'authorized'::text)) = 'true'::text)"
+  },
+  {
+    "tablename": "partner_transactions",
+    "policyname": "Require authorized app metadata",
+    "roles": "{authenticated}",
+    "cmd": "ALL",
+    "using_expression": "(( SELECT ((auth.jwt() -> 'app_metadata'::text) ->> 'authorized'::text)) = 'true'::text)",
+    "check_expression": "(( SELECT ((auth.jwt() -> 'app_metadata'::text) ->> 'authorized'::text)) = 'true'::text)"
+  },
+  {
+    "tablename": "partner_transactions",
+    "policyname": "gomrok_role_delete",
+    "roles": "{authenticated}",
+    "cmd": "DELETE",
+    "using_expression": "(( SELECT gomrok_role() AS gomrok_role) = 'admin'::text)",
+    "check_expression": null
+  },
+  {
+    "tablename": "partner_transactions",
+    "policyname": "gomrok_role_insert",
+    "roles": "{authenticated}",
+    "cmd": "INSERT",
+    "using_expression": null,
+    "check_expression": "(( SELECT gomrok_role() AS gomrok_role) = ANY (ARRAY['admin'::text, 'staff'::text]))"
+  },
+  {
+    "tablename": "partner_transactions",
+    "policyname": "gomrok_role_read",
+    "roles": "{authenticated}",
+    "cmd": "SELECT",
+    "using_expression": "(( SELECT gomrok_role() AS gomrok_role) = ANY (ARRAY['admin'::text, 'staff'::text]))",
+    "check_expression": null
+  },
+  {
+    "tablename": "partner_transactions",
+    "policyname": "gomrok_role_update",
+    "roles": "{authenticated}",
+    "cmd": "UPDATE",
+    "using_expression": "(( SELECT gomrok_role() AS gomrok_role) = ANY (ARRAY['admin'::text, 'staff'::text]))",
+    "check_expression": "(( SELECT gomrok_role() AS gomrok_role) = ANY (ARRAY['admin'::text, 'staff'::text]))"
+  },
+  {
+    "tablename": "partners",
+    "policyname": "Authorized app users manage partners",
+    "roles": "{authenticated}",
+    "cmd": "ALL",
+    "using_expression": "(( SELECT ((auth.jwt() -> 'app_metadata'::text) ->> 'authorized'::text)) = 'true'::text)",
+    "check_expression": "(( SELECT ((auth.jwt() -> 'app_metadata'::text) ->> 'authorized'::text)) = 'true'::text)"
+  },
+  {
+    "tablename": "partners",
+    "policyname": "Require authorized app metadata",
+    "roles": "{authenticated}",
+    "cmd": "ALL",
+    "using_expression": "(( SELECT ((auth.jwt() -> 'app_metadata'::text) ->> 'authorized'::text)) = 'true'::text)",
+    "check_expression": "(( SELECT ((auth.jwt() -> 'app_metadata'::text) ->> 'authorized'::text)) = 'true'::text)"
+  },
+  {
+    "tablename": "partners",
+    "policyname": "gomrok_role_delete",
+    "roles": "{authenticated}",
+    "cmd": "DELETE",
+    "using_expression": "false",
+    "check_expression": null
+  },
+  {
+    "tablename": "partners",
+    "policyname": "gomrok_role_insert",
+    "roles": "{authenticated}",
+    "cmd": "INSERT",
+    "using_expression": null,
+    "check_expression": "false"
+  },
+  {
+    "tablename": "partners",
+    "policyname": "gomrok_role_read",
+    "roles": "{authenticated}",
+    "cmd": "SELECT",
+    "using_expression": "(( SELECT gomrok_role() AS gomrok_role) = ANY (ARRAY['admin'::text, 'staff'::text]))",
+    "check_expression": null
+  },
+  {
+    "tablename": "partners",
+    "policyname": "gomrok_role_update",
+    "roles": "{authenticated}",
+    "cmd": "UPDATE",
+    "using_expression": "false",
+    "check_expression": "false"
+  },
+  {
+    "tablename": "remittances",
+    "policyname": "Authorized app users manage remittances",
+    "roles": "{authenticated}",
+    "cmd": "ALL",
+    "using_expression": "(( SELECT ((auth.jwt() -> 'app_metadata'::text) ->> 'authorized'::text)) = 'true'::text)",
+    "check_expression": "(( SELECT ((auth.jwt() -> 'app_metadata'::text) ->> 'authorized'::text)) = 'true'::text)"
+  },
+  {
+    "tablename": "remittances",
+    "policyname": "Require authorized app metadata",
+    "roles": "{authenticated}",
+    "cmd": "ALL",
+    "using_expression": "(( SELECT ((auth.jwt() -> 'app_metadata'::text) ->> 'authorized'::text)) = 'true'::text)",
+    "check_expression": "(( SELECT ((auth.jwt() -> 'app_metadata'::text) ->> 'authorized'::text)) = 'true'::text)"
+  },
+  {
+    "tablename": "remittances",
+    "policyname": "gomrok_role_delete",
+    "roles": "{authenticated}",
+    "cmd": "DELETE",
+    "using_expression": "(( SELECT gomrok_role() AS gomrok_role) = 'admin'::text)",
+    "check_expression": null
+  },
+  {
+    "tablename": "remittances",
+    "policyname": "gomrok_role_insert",
+    "roles": "{authenticated}",
+    "cmd": "INSERT",
+    "using_expression": null,
+    "check_expression": "(( SELECT gomrok_role() AS gomrok_role) = ANY (ARRAY['admin'::text, 'staff'::text]))"
+  },
+  {
+    "tablename": "remittances",
+    "policyname": "gomrok_role_read",
+    "roles": "{authenticated}",
+    "cmd": "SELECT",
+    "using_expression": "(( SELECT gomrok_role() AS gomrok_role) = ANY (ARRAY['admin'::text, 'staff'::text]))",
+    "check_expression": null
+  },
+  {
+    "tablename": "remittances",
+    "policyname": "gomrok_role_update",
+    "roles": "{authenticated}",
+    "cmd": "UPDATE",
+    "using_expression": "(( SELECT gomrok_role() AS gomrok_role) = ANY (ARRAY['admin'::text, 'staff'::text]))",
+    "check_expression": "(( SELECT gomrok_role() AS gomrok_role) = ANY (ARRAY['admin'::text, 'staff'::text]))"
+  },
+  {
+    "tablename": "saraf_transactions",
+    "policyname": "Authorized app users manage saraf transactions",
+    "roles": "{authenticated}",
+    "cmd": "ALL",
+    "using_expression": "(((( SELECT auth.jwt() AS jwt) -> 'app_metadata'::text) ->> 'authorized'::text) = 'true'::text)",
+    "check_expression": "(((( SELECT auth.jwt() AS jwt) -> 'app_metadata'::text) ->> 'authorized'::text) = 'true'::text)"
+  },
+  {
+    "tablename": "saraf_transactions",
+    "policyname": "Require authorized app metadata",
+    "roles": "{authenticated}",
+    "cmd": "ALL",
+    "using_expression": "(((( SELECT auth.jwt() AS jwt) -> 'app_metadata'::text) ->> 'authorized'::text) = 'true'::text)",
+    "check_expression": "(((( SELECT auth.jwt() AS jwt) -> 'app_metadata'::text) ->> 'authorized'::text) = 'true'::text)"
+  },
+  {
+    "tablename": "saraf_transactions",
+    "policyname": "gomrok_role_delete",
+    "roles": "{authenticated}",
+    "cmd": "DELETE",
+    "using_expression": "(( SELECT gomrok_role() AS gomrok_role) = 'admin'::text)",
+    "check_expression": null
+  },
+  {
+    "tablename": "saraf_transactions",
+    "policyname": "gomrok_role_insert",
+    "roles": "{authenticated}",
+    "cmd": "INSERT",
+    "using_expression": null,
+    "check_expression": "(( SELECT gomrok_role() AS gomrok_role) = ANY (ARRAY['admin'::text, 'staff'::text]))"
+  },
+  {
+    "tablename": "saraf_transactions",
+    "policyname": "gomrok_role_read",
+    "roles": "{authenticated}",
+    "cmd": "SELECT",
+    "using_expression": "(( SELECT gomrok_role() AS gomrok_role) = ANY (ARRAY['admin'::text, 'staff'::text]))",
+    "check_expression": null
+  },
+  {
+    "tablename": "saraf_transactions",
+    "policyname": "gomrok_role_update",
+    "roles": "{authenticated}",
+    "cmd": "UPDATE",
+    "using_expression": "(( SELECT gomrok_role() AS gomrok_role) = ANY (ARRAY['admin'::text, 'staff'::text]))",
+    "check_expression": "(( SELECT gomrok_role() AS gomrok_role) = ANY (ARRAY['admin'::text, 'staff'::text]))"
+  },
+  {
+    "tablename": "truck_commissions",
+    "policyname": "Authorized app users manage truck commissions",
+    "roles": "{authenticated}",
+    "cmd": "ALL",
+    "using_expression": "(( SELECT ((auth.jwt() -> 'app_metadata'::text) ->> 'authorized'::text)) = 'true'::text)",
+    "check_expression": "(( SELECT ((auth.jwt() -> 'app_metadata'::text) ->> 'authorized'::text)) = 'true'::text)"
+  },
+  {
+    "tablename": "truck_commissions",
+    "policyname": "Require authorized app metadata",
+    "roles": "{authenticated}",
+    "cmd": "ALL",
+    "using_expression": "(( SELECT ((auth.jwt() -> 'app_metadata'::text) ->> 'authorized'::text)) = 'true'::text)",
+    "check_expression": "(( SELECT ((auth.jwt() -> 'app_metadata'::text) ->> 'authorized'::text)) = 'true'::text)"
+  },
+  {
+    "tablename": "truck_commissions",
+    "policyname": "authenticated users can add commissions",
+    "roles": "{authenticated}",
+    "cmd": "INSERT",
+    "using_expression": null,
+    "check_expression": "true"
+  },
+  {
+    "tablename": "truck_commissions",
+    "policyname": "authenticated users can delete commissions",
+    "roles": "{authenticated}",
+    "cmd": "DELETE",
+    "using_expression": "true",
+    "check_expression": null
+  },
+  {
+    "tablename": "truck_commissions",
+    "policyname": "authenticated users can read commissions",
+    "roles": "{authenticated}",
+    "cmd": "SELECT",
+    "using_expression": "true",
+    "check_expression": null
+  },
+  {
+    "tablename": "truck_commissions",
+    "policyname": "authenticated users can update commissions",
+    "roles": "{authenticated}",
+    "cmd": "UPDATE",
+    "using_expression": "true",
+    "check_expression": "true"
+  },
+  {
+    "tablename": "truck_commissions",
+    "policyname": "gomrok_role_delete",
+    "roles": "{authenticated}",
+    "cmd": "DELETE",
+    "using_expression": "(( SELECT gomrok_role() AS gomrok_role) = 'admin'::text)",
+    "check_expression": null
+  },
+  {
+    "tablename": "truck_commissions",
+    "policyname": "gomrok_role_insert",
+    "roles": "{authenticated}",
+    "cmd": "INSERT",
+    "using_expression": null,
+    "check_expression": "(( SELECT gomrok_role() AS gomrok_role) = ANY (ARRAY['admin'::text, 'staff'::text]))"
+  },
+  {
+    "tablename": "truck_commissions",
+    "policyname": "gomrok_role_read",
+    "roles": "{authenticated}",
+    "cmd": "SELECT",
+    "using_expression": "(( SELECT gomrok_role() AS gomrok_role) = ANY (ARRAY['admin'::text, 'staff'::text]))",
+    "check_expression": null
+  },
+  {
+    "tablename": "truck_commissions",
+    "policyname": "gomrok_role_update",
+    "roles": "{authenticated}",
+    "cmd": "UPDATE",
+    "using_expression": "(( SELECT gomrok_role() AS gomrok_role) = ANY (ARRAY['admin'::text, 'staff'::text]))",
+    "check_expression": "(( SELECT gomrok_role() AS gomrok_role) = ANY (ARRAY['admin'::text, 'staff'::text]))"
+  }
+]

@@ -1,0 +1,28 @@
+kind = "web"
+previewPath = "/gomrok-tracking/"
+title = "پیگیری گمرک"
+description = "A standalone customs-clearance tracking workspace for freight and clearance companies. It tracks each vehicle's documents, next action, delay reason, itemized expenses, and fee due only after a completed clearance."
+version = "1.0.0"
+id = "artifacts/gomrok-tracking"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/gomrok-tracking/" ]
+localPort = 24284
+
+[services.development]
+run = "pnpm --filter @workspace/gomrok-tracking run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/gomrok-tracking", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/gomrok-tracking/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "24284"
+BASE_PATH = "/gomrok-tracking/"
